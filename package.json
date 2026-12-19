@@ -1,0 +1,35 @@
+{
+  "name": "spin",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "next build --webpack",
+    "dev": "next dev",
+    "start": "next start"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djjf5064-byte/spin.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/djjf5064-byte/spin/issues"
+  },
+  "homepage": "https://github.com/djjf5064-byte/spin#readme",
+  "dependencies": {
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "canvas-confetti": "^1.9.4",
+    "flag-icons": "^7.9.0",
+    "framer-motion": "^15.0.3",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  }
+}

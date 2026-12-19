@@ -1,0 +1,246 @@
+@import "tailwindcss";
+body {
+  font-family: "Outfit Variable", sans-serif;
+  color: white;
+  background: #190638;
+}
+main {
+  background:
+    radial-gradient(ellipse at 70% 50%, #8419ea, transparent 59%),
+    linear-gradient(125deg, #160735, #390779 65%, #190534);
+  min-height: 100svh;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0 6vw;
+}
+header,
+.hero,
+footer {
+  width: min(100%, 1240px);
+  margin: auto;
+  position: relative;
+}
+header {
+  padding: 32px 0;
+}
+i {
+  position: absolute;
+  width: 7px;
+  height: 17px;
+  border-radius: 2px;
+}
+button {
+  cursor: pointer;
+  transition: filter 0.2s;
+}
+button:hover {
+  filter: brightness(1.1);
+}
+button:focus-visible {
+  outline: 3px solid #bf89ff;
+  outline-offset: 4px;
+}
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 42px 0;
+}
+h1 {
+  font-size: min(10vw, 148px);
+  font-weight: 900;
+  letter-spacing: -0.065em;
+  line-height: 0.89;
+  margin: 28px 0;
+}
+em {
+  color: #ffda22;
+  text-shadow: 0 5px #eb8800;
+  padding-right: 0.1em;
+}
+.gold,
+.hub,
+.voucher {
+  background: linear-gradient(#fff67d, #ffd616 52%, #ffa604);
+  color: #250847;
+  box-shadow:
+    inset 0 2px white,
+    0 5px #d67800,
+    0 12px 28px #27005280;
+  border-radius: 60px;
+  font-weight: 900;
+}
+.gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 22px;
+  padding: 17px 34px;
+  font-size: 22px;
+}
+.wheel {
+  width: min(45vw, 70vh, 650px);
+  aspect-ratio: 1;
+  position: relative;
+  container-type: inline-size;
+}
+.disk {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  font-size: 2cqw;
+  background: conic-gradient(
+    from -36deg,
+    #af5aff 0 20%,
+    #3055ec 20% 40%,
+    #9531ed 40% 60%,
+    #3964fc 60% 80%,
+    #7322df 80%
+  );
+  box-shadow:
+    0 0 0 0.2em #fdceff,
+    0 0 3em #ea60ff,
+    inset 0 0 0 2.1em #461291,
+    inset 0 0 0 2.3em #daa1ff,
+    inset 0 0 6em 2em #35027b;
+}
+.disk b {
+  position: absolute;
+  top: 49.1%;
+  left: 49.1%;
+  width: 1.8%;
+  height: 1.8%;
+  background: #fffdeb;
+  border-radius: 100%;
+  box-shadow: 0 0 0.6em 0.2em #ffad55;
+}
+.item {
+  position: absolute;
+  translate: -50% -50%;
+  width: 27%;
+  text-align: center;
+  font-weight: 800;
+  font-size: 3.35cqw;
+  line-height: 1.05;
+  text-shadow: 0 2px 4px #360085;
+}
+.product,
+.voucher {
+  height: 19cqw;
+  margin: 0 auto 1cqw;
+  filter: drop-shadow(0 4px 5px #22055366);
+}
+.voucher {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1cqw;
+  width: 19cqw;
+  height: 12cqw;
+  border-radius: 1.5cqw;
+  rotate: -10deg;
+  text-shadow: none;
+  margin-bottom: 3cqw;
+}
+.voucher svg {
+  width: 5cqw;
+}
+.hub {
+  position: absolute;
+  inset: 39%;
+  font-size: 5.5cqw;
+  border: 1cqw solid #ffe28d;
+  border-radius: 100%;
+}
+.pointer {
+  position: absolute;
+  z-index: 2;
+  top: -4%;
+  left: 44%;
+  width: 12%;
+  height: 14%;
+  background: linear-gradient(110deg, #fff6a9, #ffbe05 50%, #ff8300);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  border-radius: 18%;
+}
+footer {
+  text-align: center;
+  padding: 20px 0 32px;
+  color: #e7d7ff;
+}
+dialog {
+  margin: auto;
+  width: min(92vw, 460px);
+  max-height: 90dvh;
+  padding: 28px;
+  border-radius: 26px;
+  color: #200e36;
+}
+dialog::backdrop {
+  background: #160135ac;
+  backdrop-filter: blur(7px);
+}
+dialog .product,
+dialog .voucher {
+  height: 78px;
+  width: auto;
+  margin: 0;
+}
+dialog .voucher {
+  padding: 10px;
+  font-size: 16px;
+  height: 44px;
+}
+h2 {
+  font-size: 26px;
+  letter-spacing: -1px;
+  font-weight: 850;
+  margin-bottom: 16px;
+}
+label {
+  font-weight: 650;
+}
+input {
+  display: block;
+  border: 1px solid #bdb4d7;
+  border-radius: 10px;
+  width: 100%;
+  padding: 8px;
+  margin: 3px 0 10px;
+  font-weight: 400;
+  outline-color: #7727ff;
+}
+.primary {
+  width: 100%;
+  background: linear-gradient(110deg, #8930fa, #5804dd);
+  color: white;
+  font-weight: 750;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 14px 0;
+}
+@media (max-width: 800px) {
+  main {
+    background: radial-gradient(ellipse at 50% 70%, #8519ed, #1b043f 70%);
+  }
+  .hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 62px;
+    padding: 28px 0;
+  }
+  .wheel {
+    width: min(86vw, 520px);
+  }
+  h1 {
+    font-size: 19vw;
+    margin: 16px 0;
+  }
+  header {
+    padding: 20px 0;
+  }
+  .gold {
+    font-size: 18px;
+    padding: 12px 24px;
+  }
+}
