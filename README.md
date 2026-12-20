@@ -2,7 +2,24 @@
 
 Use Node 24, run `npm ci` and `npm run dev`. Run `node --test test/claims.test.mjs` for postal rules and simulated bot calls. Build with `npm run build` and serve with `npm start`.
 
-Use fictional data. This demo has a client-side wheel and client-supplied prize. Do not use it to award real prizes. There is no SMS, payment or shipping integration.
+Demo mode is the default. Use fictional data in both local and Telegram test modes. Only the manual fulfillment mode below uses server-issued draws and real inventory. There is no SMS, payment, carrier or automatic shipping integration.
+
+## Private setup for spinly-spin.vercel.app
+
+1. Run `npm run setup:private` in a new checkout. It creates an ignored, owner-only `.env.local` with a random webhook secret, and preserves an existing file. This file is local to this workspace. Keep credentials out of chat, commits, screenshots and shared snapshots. Anyone with shell access as the workspace owner can read it.
+2. Enter your dedicated bot token, numeric private chat ID, and Upstash REST settings as described below. Set `SPINLY_REVIEW=telegram`, leaving `SPINLY_FULFILLMENT=off` during testing. Run `npm run setup:check` for a local configuration check.
+3. Vercel does not receive ignored files through Git. Either use its dashboard or supply a scoped `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` and optional `VERCEL_TEAM_ID` in the private file and run `npm run setup:vercel`. The command checks the current production alias and upserts the app variables for Production. It does not upload the Vercel token or project credentials. Empty optional fields do not clear existing values. Remove the Vercel token from the file after use.
+4. Redeploy Production. Run `npm run setup:telegram` to register the webhook for this domain. Confirm `/panel` works in the private Telegram chat. Set the social page and post before opening the campaign.
+
+## Manual fulfillment
+
+Set `SPINLY_ORGANIZER`, `SPINLY_SUPPORT_EMAIL`, `SPINLY_RULES_URL` (public HTTPS terms and privacy notice), and `SPINLY_FOLD_MODEL` (exact confirmed product name, maximum 32 characters). The supplied foldable illustration is a concept. To display authorized official Apple images, set `SPINLY_FOLD_IMAGE` and `SPINLY_PRO_IMAGE` to direct HTTPS image URLs on www.apple.com, store.storeimages.apple.com or store.storeimages.cdn-apple.com. Verify the prize names, images and actual stock before activation. Only then set `SPINLY_FULFILLMENT=manual`, sync and redeploy. Missing required campaign settings block manual entry.
+
+- Publish the eligibility terms, task requirements, timing, shipping arrangements, data recipients and retention policy. Participants consent before sending their delivery details to the organizer's private Telegram chat. All tasks are free.
+- Use one dedicated, persistent, non-evicting Redis database for this giveaway. Each of five prizes starts with 50 units. A live spin randomly selects among available prize types and holds one unit for ten minutes. One draw per network IP per ten minutes is a rate limit, not identity verification. Administrators must check duplicate participants before approval.
+- The request reserves the unit through a two-hour challenge. Unfinished holds expire. The server records completed tickets in the dispatch queue when the final approval is processed on the active play page. Keep the page open through 100%. Review delivery details, social tasks and word approvals within their 45-second windows.
+- Use `/deliveries` in the private admin chat. Match the ticket to its original delivery review for the address, requested color and notes. Arrange shipping yourself and use `/sent TICKET` after dispatch. This removes the queue entry without replenishing the awarded stock. The queue stores ticket and prize only. Keep the original message until fulfillment, and delete personal information in accordance with the published retention policy.
+- Run `npm test` for mock checks. Set `REDIS_BIN_DIR` to a directory containing redis-server and redis-cli to include the isolated 250-unit inventory test.
 
 - At `/`, spin first, then select Claim and choose an eligible location. Local mode simulates acceptance after six seconds. Vercel deployments check the IP country at selection. IP location is approximate and cannot verify residence. Postal rules check format only.
 - At `/telegram-demo.html`, try both roles in one tab. Select the example prize before the location. The panel edits sample keywords and numbers for that tab only. Each request has a separate review card. Refreshing clears the preview. This page never contacts Telegram.
@@ -11,8 +28,8 @@ Use fictional data. This demo has a client-side wheel and client-supplied prize.
 ## Optional Telegram test on Vercel
 
 1. Open [BotFather](https://t.me/BotFather) and use `/newbot` to create a dedicated bot. Open the bot in a private chat and tap Start.
-2. In a trusted local checkout with Node 24, put `TELEGRAM_BOT_TOKEN` in the ignored `.env.local` file. Never share the file or paste secrets into chat. Run `node --env-file=.env.local scripts/telegram.mjs id`. Send the displayed challenge to your bot from the intended admin account. The helper prints your numeric admin ID. This step requires a new bot without a webhook.
-3. Generate a random webhook secret locally with `openssl rand -hex 32`. Add it to the same file as `TELEGRAM_WEBHOOK_SECRET`. Keep this value private.
+2. In a trusted local checkout with Node 24, run `npm run setup:private` and put `TELEGRAM_BOT_TOKEN` in the ignored `.env.local` file. Never share the file or paste secrets into chat. Run `node --env-file=.env.local scripts/telegram.mjs id`. Send the displayed challenge to your bot from the intended admin account. The helper prints your numeric admin ID. This step requires a new bot without a webhook.
+3. Use the generated `TELEGRAM_WEBHOOK_SECRET` from the private setup file. Keep this value private.
 4. Create a dedicated [Upstash Redis database](https://console.upstash.com/) and copy its REST URL and REST token. In Vercel, import the repository with the Next.js preset and add these six server-only variables under **Settings → Environment Variables** for Production.
 
 | Variable | Value |

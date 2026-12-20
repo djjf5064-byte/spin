@@ -81,8 +81,39 @@ export async function panel(
     return true;
   }
   const text = (msg.text || "").trim();
+  if (text === "/deliveries") {
+    const items = await redis("HGETALL", "deliveries");
+    const list = [];
+    if (Array.isArray(items)) {
+      for (let i = 0; i < items.length; i += 2)
+        list.push([items[i], items[i + 1]]);
+    } else list.push(...Object.entries(items || {}));
+    await send(
+      list.length
+        ? list.length + " awaiting dispatch. After shipping, use /sent TICKET"
+        : "No tickets awaiting dispatch.",
+    );
+    for (let i = 0; i < list.length; i += 25)
+      await send(
+        list
+          .slice(i, i + 25)
+          .map(([ticket, item]) => "#" + ticket + " · " + item)
+          .join("\n"),
+      );
+    return true;
+  }
+  const sent = text.match(/^\/sent #?([A-F0-9]{8}-[A-F0-9]{4})$/i);
+  if (sent) {
+    const count = await redis("HDEL", "deliveries", sent[1].toUpperCase());
+    await send(
+      count
+        ? "Removed shipped ticket from queue."
+        : "Ticket not in the dispatch queue.",
+    );
+    return true;
+  }
   if (["/start", "/panel"].includes(text)) {
-    await send("Spinly settings", {
+    await send("Spinly settings · /deliveries for dispatch", {
       inline_keyboard: [
         [
           { text: "Social tasks", callback_data: "menu:social" },

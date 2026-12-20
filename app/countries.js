@@ -1,6 +1,6 @@
 export const prizes = [
   "PS5 Pro",
-  "iPhone Duo",
+  "Foldable phone",
   "iPhone 18 Pro Max",
   "$500 Gift Card",
   "Xbox",

@@ -47,6 +47,7 @@ export default function Play() {
           country: session.country,
           prize: session.prize,
           game: session.game,
+          token: session.token,
         }),
       );
       sessionStorage.removeItem("spinlyPlay");
@@ -291,7 +292,15 @@ export default function Play() {
           ) : done ? (
             <div className="text-center py-6">
               <Trophy size={72} className="mx-auto text-amber-500 mb-4" />
-              You reached 100%. Thanks for playing!
+              {session.giveaway ? (
+                <p>
+                  You reached 100%. Your ticket is in the delivery queue. Keep
+                  ticket #{session.ticket} and contact{" "}
+                  {session.giveaway.support} with delivery questions.
+                </p>
+              ) : (
+                "You reached 100%. Thanks for playing!"
+              )}
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -348,9 +357,25 @@ export default function Play() {
             </form>
           )}
           <p className="text-sm text-center text-slate-600">
-            Free demo ·{" "}
-            {session.game ? "Organizer review" : "Simulated approval"} · No real
-            prizes
+            {session.giveaway ? (
+              <>
+                {session.giveaway.organizer} ·{" "}
+                <a
+                  className="underline"
+                  href={session.giveaway.rules}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Rules & privacy
+                </a>
+              </>
+            ) : (
+              <>
+                Free demo ·{" "}
+                {session.game ? "Organizer review" : "Simulated approval"} · No
+                real prizes
+              </>
+            )}
           </p>
         </article>
         <button

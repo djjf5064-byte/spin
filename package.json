@@ -5,7 +5,12 @@
   "scripts": {
     "build": "next build --webpack",
     "dev": "next dev",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test test/*.test.mjs",
+    "setup:private": "node scripts/init-local.mjs",
+    "setup:check": "node --env-file=.env.local scripts/vercel-env.mjs",
+    "setup:vercel": "node --env-file=.env.local scripts/vercel-env.mjs --apply",
+    "setup:telegram": "node --env-file=.env.local scripts/telegram.mjs connect https://spinly-spin.vercel.app"
   },
   "repository": {
     "type": "git",

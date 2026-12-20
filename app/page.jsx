@@ -12,14 +12,24 @@ import {
 import confetti from "canvas-confetti";
 import countries, { prizes } from "./countries";
 import { Flags, Delivery, Status, ticket } from "./Claim";
-function Product({ i }) {
+function Product({ i, image }) {
+  const fallback = i === 1 ? "/foldable.webp" : "/" + i + ".webp";
   return i === 3 ? (
     <span className="voucher">
       <Gift />
       $500
     </span>
   ) : (
-    <img className="product" src={"/" + i + ".webp"} alt="" />
+    <img
+      className="product"
+      src={image || fallback}
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        if (e.currentTarget.getAttribute("src") !== fallback)
+          e.currentTarget.src = fallback;
+      }}
+      alt={i === 1 ? "Foldable phone illustration" : ""}
+    />
   );
 }
 export default function Home() {
@@ -37,6 +47,12 @@ export default function Home() {
       .catch(() => setConfig({ unavailable: true }));
   }, []);
   const retry = useRef(null);
+  const token = useRef(null);
+  const [drawing, setDrawing] = useState(false);
+  const giveaway = config?.giveaway;
+  const displayPrize = (i) =>
+    i === 1 && giveaway ? giveaway.model : prizes[i];
+
   useEffect(() => {
     if (!config || config.unavailable || retry.current) return;
     const saved = JSON.parse(sessionStorage.getItem("spinlyRetry") || "null");
@@ -50,6 +66,7 @@ export default function Home() {
     )
       return;
     retry.current = saved;
+    token.current = saved.token;
     sessionStorage.removeItem("spinlyRetry");
     win(index);
     pick(origin);
@@ -91,6 +108,7 @@ export default function Home() {
         ...payload,
         ticket: next.ticket,
         retryGame,
+        token: token.current,
       });
       while (Date.now() - next.start < 45000) {
         await new Promise((resolve) => setTimeout(resolve, 1300));
@@ -103,7 +121,13 @@ export default function Home() {
       }
     } catch (err) {
       if (Date.now() - next.start < 45000)
-        update(err.message === "429" ? "limited" : "error");
+        update(
+          err.message === "429"
+            ? "limited"
+            : err.message === "409" && giveaway
+              ? "unavailable"
+              : "error",
+        );
     }
   }
   useEffect(() => {
@@ -124,6 +148,8 @@ export default function Home() {
           "spinlyPlay",
           JSON.stringify({
             ticket: claim.ticket,
+            giveaway,
+            token: token.current,
             game: claim.game,
             prize: claim.prize,
             country: claim.country,
@@ -143,17 +169,47 @@ export default function Home() {
     dialog.current.showModal();
     dialog.current.scrollTop = 0;
   }
-  function start() {
+  async function start() {
     retry.current = null;
-    if (busy) return;
+    if (busy || drawing || !config) return;
     wheel.current.scrollIntoView({
       block: "center",
       behavior: reduce ? "instant" : "smooth",
     });
     let n;
-    do {
-      n = crypto.getRandomValues(new Uint8Array(1))[0];
-    } while (n === 255);
+    if (giveaway) {
+      setDrawing(true);
+      try {
+        const r = await fetch("/api/claims", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "spin" }),
+          signal: AbortSignal.timeout(9000),
+        });
+        if (r.status === 403) {
+          open("Not eligible");
+          return;
+        }
+        if (!r.ok) throw Error();
+        const draw = await r.json();
+        if (draw.error) {
+          open(
+            draw.error === "soldOut" ? "All prizes reserved" : "Spin on hold",
+          );
+          return;
+        }
+        token.current = draw.token;
+        n = draw.index;
+      } catch {
+        open("Giveaway unavailable");
+        return;
+      } finally {
+        setDrawing(false);
+      }
+    } else
+      do {
+        n = crypto.getRandomValues(new Uint8Array(1))[0];
+      } while (n === 255);
     win(n % 5);
     spin(true);
     rotate((Math.ceil(angle / 360) + 5) * 360 - (n % 5) * 72);
@@ -202,7 +258,7 @@ export default function Home() {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 font-semibold text-sm">
             <Gift size={17} className="text-yellow-300" />
-            Prize wheel demo
+            {giveaway ? "Prize giveaway" : "Prize wheel demo"}
           </div>
           <h1>
             Spin to
@@ -210,11 +266,11 @@ export default function Home() {
             <em>win.</em>
           </h1>
           <p className="text-purple-100 text-2xl mb-8">
-            Five prizes. One spin.
+            {giveaway ? "Five prizes. 50 of each." : "Five prizes. One spin."}
           </p>
           <button
             className="gold"
-            disabled={busy}
+            disabled={busy || drawing || !config || config.unavailable}
             onClick={() => {
               if (result) open("Choose your country");
               else {
@@ -267,8 +323,8 @@ export default function Home() {
                       ease: [0.15, 0.65, 0.13, 1],
                     }}
                   >
-                    <Product i={i} />
-                    {p}
+                    <Product i={i} image={config?.images?.[i]} />
+                    {displayPrize(i)}
                   </motion.div>
                 </div>
               );
@@ -277,7 +333,7 @@ export default function Home() {
           <button
             className="hub"
             ref={wheel}
-            disabled={busy}
+            disabled={busy || drawing || !config || config.unavailable}
             onClick={() => (result ? open("Choose your country") : start())}
           >
             {result ? "Claim" : "SPIN"}
@@ -289,20 +345,43 @@ export default function Home() {
           <div className="flex gap-4 justify-center items-center flex-wrap">
             <button onClick={() => open("Choose your country")}>
               Your result ·{" "}
-              <strong className="text-yellow-300">{prizes[winner]} →</strong>
+              <strong className="text-yellow-300">
+                {displayPrize(winner)} →
+              </strong>
             </button>
-            <button
-              className="flex gap-1 items-center"
-              onClick={() => {
-                setClaim(null);
-                start();
-              }}
-            >
-              <RotateCcw size={16} /> Spin again
-            </button>
+            {!giveaway && (
+              <button
+                className="flex gap-1 items-center"
+                onClick={() => {
+                  setClaim(null);
+                  start();
+                }}
+              >
+                <RotateCcw size={16} /> Spin again
+              </button>
+            )}
           </div>
-        ) : (
+        ) : config?.unavailable ? (
+          "Temporarily unavailable"
+        ) : giveaway ? null : (
           "Demo only · No real prizes or payments"
+        )}
+        {giveaway && (
+          <div className="text-sm mt-2">
+            Free entry · {giveaway.organizer} delivers after verification and
+            100% completion.{" "}
+            <a
+              className="underline"
+              href={giveaway.rules}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Rules & privacy
+            </a>
+            <br />
+            Claim within 10 minutes. Product images are illustrative. Contact{" "}
+            {giveaway.support}
+          </div>
         )}
       </footer>
       <dialog
@@ -330,7 +409,48 @@ export default function Home() {
               <h2>{step}</h2>
             </>
           )}
-          {step === "How it works" && (
+          {step === "All prizes reserved" && (
+            <p>
+              No units are currently available. Unclaimed prizes may become
+              available again.
+            </p>
+          )}
+          {step === "Spin on hold" && (
+            <p>
+              A spin was recently issued on this connection. Try again in 10
+              minutes.
+            </p>
+          )}
+          {step === "Giveaway unavailable" && (
+            <p>We can’t start a spin right now. Try again later.</p>
+          )}
+          {step === "How it works" && giveaway && (
+            <div className="space-y-3">
+              <p>
+                Spin for one of the available prizes. Each prize starts with 50
+                units. Submit your delivery request within 10 minutes.
+              </p>
+              <p>
+                After approval, follow the organizer’s social page, complete the
+                three tasks and submit your public username for review. Approval
+                earns 10%.
+              </p>
+              <p>
+                Complete the free word challenge within two hours. Each verified
+                word adds 2–5 points. At 100%, {giveaway.organizer} arranges
+                delivery. No fees or SMS required.
+              </p>
+              <a
+                href={giveaway.rules}
+                className="underline"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Read the giveaway rules and privacy information
+              </a>
+            </div>
+          )}
+          {step === "How it works" && !giveaway && (
             <div className="space-y-4">
               <p>
                 1. Spin the wheel. When it stops, select Claim and choose your
@@ -374,9 +494,11 @@ export default function Home() {
               </p>
               <button
                 className="primary"
-                onClick={() => open("Choose your country")}
+                onClick={() =>
+                  result ? open("Choose your country") : dialog.current.close()
+                }
               >
-                Back to locations
+                {result ? "Back to locations" : "Close"}
               </button>
             </>
           )}
@@ -385,6 +507,8 @@ export default function Home() {
               country={country}
               prize={prizes[winner]}
               live={config.live}
+              giveaway={giveaway}
+              displayPrize={displayPrize(winner)}
               change={() => open("Choose your country")}
               submit={submit}
             />
@@ -392,6 +516,7 @@ export default function Home() {
           {step === "Review" && claim && (
             <Status
               claim={claim}
+              giveaway={giveaway}
               continuing
               finish={() => {
                 dialog.current.close();

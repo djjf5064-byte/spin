@@ -40,6 +40,8 @@ export function Delivery({
   submit,
   live = false,
   showSample = false,
+  giveaway,
+  displayPrize,
 }) {
   const [postal, setPostal] = useState("");
   const [games, setGames] = useState([""]);
@@ -78,10 +80,22 @@ export function Delivery({
         </button>
       </div>
       <p className="rounded-xl bg-purple-50 p-3 mb-3">
-        <b>{prize}</b> · Demo only
+        <b>{displayPrize || prize}</b>
         <br />
-        Use fictional delivery details.
+        {giveaway
+          ? "After approval, complete the social tasks and reach 100% in the word game within two hours for delivery. No fees."
+          : "Demo only · Use fictional delivery details."}
       </p>
+      {prize !== "$500 Gift Card" && (
+        <label>
+          Preferred color (optional)
+          <input
+            name="Color"
+            maxLength={40}
+            placeholder="Enter your preferred color"
+          />
+        </label>
+      )}
       {fields.slice(0, 4).map((k) => (
         <label key={k}>
           {k}
@@ -154,6 +168,23 @@ export function Delivery({
           No SMS required
         </p>
       )}
+      {giveaway && (
+        <label className="flex gap-2 my-3">
+          <input type="checkbox" name="rules" required style={{ width: 18 }} />
+          <span>
+            I agree to the{" "}
+            <a
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={giveaway.rules}
+            >
+              giveaway rules and privacy terms
+            </a>{" "}
+            from {giveaway.organizer}.
+          </span>
+        </label>
+      )}
       {live ? (
         <label className="flex gap-2">
           <input
@@ -162,8 +193,9 @@ export function Delivery({
             name="consent"
             style={{ width: 18 }}
           />
-          I agree to share these details with the organizer through a
-          third-party messaging service for review.
+          {giveaway
+            ? "I agree to send these details to the organizer’s private Telegram chat for eligibility review and delivery."
+            : "I agree to share these details with the organizer through a third-party messaging service for review."}
         </label>
       ) : (
         <p className="text-sm">Local preview only. Nothing is sent.</p>
@@ -183,6 +215,11 @@ const states = {
     "Request accepted",
     "Your demo request was approved.",
     CheckCircle,
+  ],
+  unavailable: [
+    "Reservation unavailable",
+    "This spin has expired or was already claimed. Please return to the wheel.",
+    Clock,
   ],
   limited: [
     "Please wait",
@@ -205,7 +242,7 @@ const states = {
     XCircle,
   ],
 };
-export function Status({ claim, finish, continuing }) {
+export function Status({ claim, finish, continuing, giveaway }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
@@ -235,7 +272,11 @@ export function Status({ claim, finish, continuing }) {
         }
       />
       <h2>{title}</h2>
-      <p>{subtitle}</p>
+      <p>
+        {giveaway && status === "accepted"
+          ? "Your delivery request was approved. Complete both steps to qualify."
+          : subtitle}
+      </p>
       <p className="my-4 text-sm break-all">Ticket #{claim.ticket}</p>
       {continuing && ["declined", "limited"].includes(status) ? (
         <p>Returning to your delivery form…</p>

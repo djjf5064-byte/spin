@@ -1,3 +1,10 @@
+import {
+  officialImage,
+  campaign,
+  draw,
+  bind,
+  complete,
+} from "./fulfillment.js";
 import { handleFor } from "../../socialHandles.js";
 import { socialSettings, socialReviewText } from "./social.js";
 import { panel, promptFor } from "./panel.js";
@@ -22,30 +29,34 @@ function available() {
 function iso(req) {
   return req.headers.get("x-vercel-ip-country")?.toLowerCase();
 }
+function allowedLocations(req) {
+  const code = iso(req);
+  return countries
+    .filter(
+      (c) =>
+        c.id === code ||
+        (c.id === "dom" &&
+          ["gp", "bl", "mf", "mq", "gf", "pm", "yt", "wf", "pf", "nc"].includes(
+            code,
+          )),
+    )
+    .map((c) => c.id);
+}
 export function GET(req) {
   const live = env.SPINLY_REVIEW === "telegram";
-  const allowed = env.VERCEL
-    ? countries
-        .filter(
-          (c) =>
-            c.id === iso(req) ||
-            (c.id === "dom" &&
-              [
-                "gp",
-                "bl",
-                "mf",
-                "mq",
-                "gf",
-                "pm",
-                "yt",
-                "wf",
-                "pf",
-                "nc",
-              ].includes(iso(req))),
-        )
-        .map((c) => c.id)
-    : null;
-  return reply({ live, allowed, unavailable: live && !available() });
+  const allowed = env.VERCEL ? allowedLocations(req) : null;
+  const manual = env.SPINLY_FULFILLMENT === "manual";
+  const giveaway = manual && live && available() ? campaign(env) : null;
+  return reply({
+    live,
+    allowed,
+    giveaway,
+    images: {
+      1: officialImage(env.SPINLY_FOLD_IMAGE),
+      2: officialImage(env.SPINLY_PRO_IMAGE),
+    },
+    unavailable: (live && !available()) || (manual && !giveaway),
+  });
 }
 async function redis(...command) {
   const res = await fetch(env.UPSTASH_REDIS_REST_URL, {
@@ -132,9 +143,27 @@ export async function POST(req) {
         status: (await redis("GET", "review:" + body.key)) || "expired",
       });
     }
+    const ip =
+      req.headers.get("x-vercel-forwarded-for") ||
+      req.headers.get("x-forwarded-for") ||
+      "unknown";
+    const hash = createHash("sha256").update(ip).digest("hex");
+    const giveaway = campaign(env);
+    if (env.SPINLY_FULFILLMENT === "manual" && !giveaway) return fail(503);
+    if (body.action === "spin") {
+      if (!allowedLocations(req).length) return fail(403);
+      if (!giveaway) return fail();
+      const social = await socialSettings(redis);
+      if (!social.post || !social.page) return fail(503);
+      return reply(await draw(redis, hash));
+    }
     const { data, games, prize, ticket } = body;
     const location = countries.find((c) => c.id === body.country);
     if (
+      (giveaway && data?.rules !== "on") ||
+      (data?.Color !== undefined &&
+        data.Color !== "" &&
+        !valid(data.Color, 40)) ||
       !location ||
       !prizes.includes(prize) ||
       !data ||
@@ -165,26 +194,30 @@ export async function POST(req) {
       );
       if (
         previous?.status !== "declined" ||
+        previous.token !== (giveaway ? body.token : undefined) ||
         previous.prize !== prize ||
         previous.country !== location.id
       )
         return fail(403);
       progress = { round: previous.round, score: previous.score };
     }
-    const ip =
-      req.headers.get("x-vercel-forwarded-for") ||
-      req.headers.get("x-forwarded-for") ||
-      "unknown";
-    const hash = createHash("sha256").update(ip).digest("hex");
     if (!(await redis("SET", "limit:" + hash, 1, "NX", "EX", 15)))
       return fail(429);
     if (!(await redis("SET", "ticket:" + ticket, 1, "NX", "EX", 86400)))
       return fail(409);
     const key = randomUUID();
     await redis("SET", "review:" + key, "pending", "EX", 45);
+    if (
+      giveaway &&
+      !(await bind(redis, body.token, prize, key, body.retryGame))
+    )
+      return fail(409);
+    const displayPrize =
+      giveaway && prize === prizes[1] ? giveaway.model : prize;
     const text = [
-      "Spinly demo · #" + ticket,
-      prize + " · " + location.name,
+      (giveaway ? "Delivery review · #" : "Spinly demo · #") + ticket,
+      displayPrize + " · " + location.name,
+      "Color: " + (data.Color || "No preference"),
       ...fields.map((k) => k + ": " + data[k]),
       "Games: " + (games.join(", ") || "—"),
       "Notes: " + (data.Notes.replace(/\s+/g, " ").trim() || "—"),
@@ -192,7 +225,13 @@ export async function POST(req) {
     await redis(
       "SET",
       "game:" + key,
-      JSON.stringify({ ticket, country: location.id, prize, ...progress }),
+      JSON.stringify({
+        ticket,
+        country: location.id,
+        prize,
+        ...progress,
+        ...(giveaway ? { token: body.token, displayPrize } : {}),
+      }),
       "EX",
       7200,
     );
@@ -292,7 +331,20 @@ async function play({ game, round, action, tasks, answer, version, username }) {
       delete state.pending;
       delete state.pendingWord;
       state.status = status;
-      if (!(await save())) return fail(409);
+      if (state.token && state.score === 100) {
+        if (!(await complete(redis, game, raw, state))) return fail(409);
+        await telegram("sendMessage", {
+          chat_id: env.TELEGRAM_ADMIN_ID,
+          text:
+            "Ready for dispatch · #" +
+            state.ticket +
+            " · " +
+            state.displayPrize +
+            "\nMatch this ticket with its delivery review. Use /deliveries for the queue.",
+        }).catch(() => {
+          /* The persistent queue remains available. */
+        });
+      } else if (!(await save())) return fail(409);
     }
   } else if (action === "submit") {
     if (state.score < 10 || state.score >= 100 || round !== state.round)
