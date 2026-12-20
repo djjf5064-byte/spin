@@ -163,6 +163,14 @@ export default function Home() {
     step === "Choose your country" || step === "Claim your prize";
   function open(s) {
     show(s);
+    if (
+      (s === "Choose your country" || s === "Claim your prize") &&
+      config &&
+      !config.unavailable
+    ) {
+      dialog.current.close();
+      return;
+    }
     dialog.current.showModal();
     dialog.current.scrollTop = 0;
   }
@@ -377,14 +385,33 @@ export default function Home() {
           </div>
         )}
       </footer>
+      {claiming && config && !config.unavailable && (
+        <ClaimSteps
+          initialCountry={step === "Claim your prize" ? country?.id : undefined}
+          choose={pick}
+          prize={prizes[winner]}
+          live={config.live}
+          giveaway={giveaway}
+          displayPrize={displayPrize(winner)}
+          submit={submit}
+          onExit={() => {
+            show("");
+            requestAnimationFrame(() => {
+              wheel.current?.focus();
+              wheel.current?.scrollIntoView({ block: "center" });
+            });
+          }}
+        />
+      )}
       <dialog
-        className={claiming ? "claim-dialog" : ""}
         aria-label={claiming ? "Claim your prize" : step}
         ref={dialog}
         onCancel={(e) => {
           if (step === "Review") e.preventDefault();
         }}
-        onClose={() => show("")}
+        onClose={() => {
+          if (!claiming || !config || config.unavailable) show("");
+        }}
       >
         <motion.div
           key={step}
@@ -459,24 +486,13 @@ export default function Home() {
               </p>
             </div>
           )}
-          {claiming &&
-            (!config ? (
-              <p>Checking availability…</p>
-            ) : config.unavailable ? (
-              <p>Claims are temporarily unavailable. Try again later.</p>
-            ) : (
-              <ClaimSteps
-                initialCountry={
-                  step === "Claim your prize" ? country?.id : undefined
-                }
-                choose={pick}
-                prize={prizes[winner]}
-                live={config.live}
-                giveaway={giveaway}
-                displayPrize={displayPrize(winner)}
-                submit={submit}
-              />
-            ))}
+          {claiming && (
+            <p>
+              {config
+                ? "Claims are temporarily unavailable. Try again later."
+                : "Checking availability…"}
+            </p>
+          )}
           {step === "Review" && claim && (
             <Status
               claim={claim}

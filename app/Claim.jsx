@@ -1,6 +1,14 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { LoaderCircle, CheckCircle, Clock, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Ticket,
+  X,
+  LoaderCircle,
+  CheckCircle,
+  Clock,
+  XCircle,
+} from "lucide-react";
 import countries, { fields } from "./countries";
 
 import {
@@ -53,7 +61,7 @@ export function ClaimSteps({
   options = countries,
   choose,
   prize,
-
+  onExit,
   submit,
   live = false,
   showSample = false,
@@ -69,10 +77,13 @@ export function ClaimSteps({
   const heading = useRef(null);
   useEffect(() => {
     const el = heading.current;
-    el.focus({ preventScroll: true });
     const dialog = el.closest("dialog");
-    if (dialog) dialog.scrollTop = 0;
+    if (dialog) {
+      if (!dialog.open) dialog.showModal();
+      dialog.scrollTop = 0;
+    } else if (onExit) window.scrollTo(0, 0);
     else if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
+    el.focus({ preventScroll: true });
   }, [step, outside]);
   const [postal, setPostal] = useState("");
   const [games, setGames] = useState([""]);
@@ -98,8 +109,8 @@ export function ClaimSteps({
       games: consolePrize ? gameList : [],
     });
   }
-  return (
-    <div className="claim-flow" data-step={step}>
+  const progress = (
+    <>
       <h2 ref={heading} tabIndex={-1} className="outline-none">
         <span className="sr-only">Step {step} of 4. </span>
         {outside ? "Not eligible" : steps[step - 1][1]}
@@ -140,6 +151,49 @@ export function ClaimSteps({
             }}
           />
         ))}
+    </>
+  );
+  const popup = onExit && step === 1;
+  return (
+    <div
+      className={onExit && !popup ? "claim-flow claim-page" : "claim-flow"}
+      data-step={step}
+    >
+      {popup ? (
+        <dialog
+          className="claim-dialog"
+          aria-label="Choose your country"
+          onCancel={onExit}
+        >
+          <button
+            className="float-right p-1"
+            aria-label="Close"
+            onClick={onExit}
+          >
+            <X />
+          </button>
+          {progress}
+        </dialog>
+      ) : (
+        <>
+          {onExit && (
+            <div className="mb-6 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-2xl font-extrabold text-violet-800">
+                <Ticket className="-rotate-12" size={30} />
+                Spinly
+              </div>
+              <button
+                className="flex min-h-11 items-center gap-1.5 text-sm font-medium text-violet-800"
+                onClick={onExit}
+              >
+                <ArrowLeft size={16} />
+                Back to wheel
+              </button>
+            </div>
+          )}
+          {progress}
+        </>
+      )}
       <form hidden={step !== 2} autoComplete="off" onSubmit={send}>
         <div className="flex items-center gap-2 mb-3">
           <img
