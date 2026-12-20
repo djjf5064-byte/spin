@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { Flags, Delivery, Status, ticket } from "../Claim";
+import { ClaimSteps, Status, ticket } from "../Claim";
 import countries, { prizes } from "../countries";
 
 export default function Preview() {
@@ -66,20 +66,16 @@ export default function Preview() {
                   pick("");
                 }}
               />
-            ) : country === "outside" ? (
-              <>
-                <h2>Not eligible</h2>
-                <p>Only residents of the listed locations can participate.</p>
-                <button className="primary" onClick={() => pick("")}>
-                  Back to locations
-                </button>
-              </>
-            ) : country ? (
-              <Delivery
+            ) : (
+              <ClaimSteps
                 showSample
-                country={options.find((o) => o.id === country)}
+                options={options}
+                initialCountry={country}
                 prize={prize}
-                change={() => pick("")}
+                choose={(c) => {
+                  pick(c.id);
+                  select(options.indexOf(c));
+                }}
                 submit={(payload) => {
                   const t = ticket(payload);
                   setTickets([t, ...tickets]);
@@ -87,17 +83,6 @@ export default function Preview() {
                   window.scrollTo(0, 0);
                 }}
               />
-            ) : (
-              <>
-                <h2>Choose your country</h2>
-                <Flags
-                  options={options}
-                  choose={(c) => {
-                    pick(c?.id || "outside");
-                    if (c) select(options.indexOf(c));
-                  }}
-                />
-              </>
             )}
           </section>
           <section>

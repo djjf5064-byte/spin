@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import countries, { prizes } from "./countries";
-import { Flags, Delivery, Status, ticket } from "./Claim";
+import { ClaimSteps, Status, ticket } from "./Claim";
 function Product({ i, image }) {
   const fallback = i === 1 ? "/foldable.webp" : "/" + i + ".webp";
   return i === 3 ? (
@@ -159,6 +159,8 @@ export default function Home() {
   const wheel = useRef(),
     dialog = useRef(),
     reduce = useReducedMotion();
+  const claiming =
+    step === "Choose your country" || step === "Claim your prize";
   function open(s) {
     show(s);
     dialog.current.showModal();
@@ -376,7 +378,8 @@ export default function Home() {
         )}
       </footer>
       <dialog
-        className={step === "Choose your country" ? "wide" : ""}
+        className={claiming ? "claim-dialog" : ""}
+        aria-label={claiming ? "Claim your prize" : step}
         ref={dialog}
         onCancel={(e) => {
           if (step === "Review") e.preventDefault();
@@ -397,7 +400,7 @@ export default function Home() {
               >
                 <X />
               </button>
-              <h2>{step}</h2>
+              {!claiming && <h2>{step}</h2>}
             </>
           )}
           {step === "All prizes reserved" && (
@@ -456,48 +459,24 @@ export default function Home() {
               </p>
             </div>
           )}
-          {step === "Choose your country" &&
+          {claiming &&
             (!config ? (
               <p>Checking availability…</p>
             ) : config.unavailable ? (
               <p>Claims are temporarily unavailable. Try again later.</p>
             ) : (
-              <Flags
-                choose={(c) => {
-                  if (!c) {
-                    pick(null);
-                    open("Not eligible");
-                    return;
-                  }
-                  pick(c);
-                  open("Claim your prize");
-                }}
+              <ClaimSteps
+                initialCountry={
+                  step === "Claim your prize" ? country?.id : undefined
+                }
+                choose={pick}
+                prize={prizes[winner]}
+                live={config.live}
+                giveaway={giveaway}
+                displayPrize={displayPrize(winner)}
+                submit={submit}
               />
             ))}
-          {step === "Not eligible" && (
-            <>
-              <p>
-                Participation is limited to residents of the listed locations.
-              </p>
-              <button
-                className="primary"
-                onClick={() => open("Choose your country")}
-              >
-                Back to locations
-              </button>
-            </>
-          )}
-          {step === "Claim your prize" && country && (
-            <Delivery
-              country={country}
-              prize={prizes[winner]}
-              live={config.live}
-              giveaway={giveaway}
-              displayPrize={displayPrize(winner)}
-              change={() => open("Choose your country")}
-              submit={submit}
-            />
-          )}
           {step === "Review" && claim && (
             <Status
               claim={claim}

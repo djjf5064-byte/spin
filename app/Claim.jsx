@@ -1,9 +1,24 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { LoaderCircle, CheckCircle, Clock, XCircle } from "lucide-react";
 import countries, { fields } from "./countries";
 
-export function Flags({ choose, options = countries }) {
+import {
+  Stepper,
+  StepperItem,
+  StepperTrigger,
+  StepperIndicator,
+  StepperSeparator,
+} from "./ui/stepper";
+
+const steps = [
+  ["Country", "Choose your country"],
+  ["Details", "Your personal details"],
+  ["Confirm", "Confirm your participation"],
+  ["Recap", "Your claim recap"],
+];
+
+function Flags({ choose, options = countries }) {
   return (
     <>
       <p>
@@ -24,7 +39,7 @@ export function Flags({ choose, options = countries }) {
         ))}
       </div>
       <button
-        className="text-purple-800 underline"
+        className="text-purple-800 underline min-h-11"
         onClick={() => choose(null)}
       >
         My location isn’t listed
@@ -33,16 +48,32 @@ export function Flags({ choose, options = countries }) {
   );
 }
 
-export function Delivery({
-  country,
+export function ClaimSteps({
+  initialCountry,
+  options = countries,
+  choose,
   prize,
-  change,
+
   submit,
   live = false,
   showSample = false,
   giveaway,
   displayPrize,
 }) {
+  const [step, setStep] = useState(initialCountry ? 2 : 1);
+  const [outside, setOutside] = useState(false);
+  const [selected, select] = useState(initialCountry);
+  const country = options.find((c) => c.id === selected) || options[0];
+  const [details, setDetails] = useState({});
+  const [consent, setConsent] = useState({});
+  const heading = useRef(null);
+  useEffect(() => {
+    const el = heading.current;
+    el.focus({ preventScroll: true });
+    const dialog = el.closest("dialog");
+    if (dialog) dialog.scrollTop = 0;
+    else if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
+  }, [step, outside]);
   const [postal, setPostal] = useState("");
   const [games, setGames] = useState([""]);
   const [invalid, setInvalid] = useState(false);
@@ -52,156 +83,283 @@ export function Delivery({
     const data = Object.fromEntries(new FormData(e.currentTarget));
     if (!country.pattern.test(postal)) {
       setInvalid(true);
+      e.currentTarget.elements.namedItem("Postal code").focus();
       return;
     }
+    setDetails(data);
+    setStep(3);
+  }
+  const gameList = games.map((g) => g.trim()).filter(Boolean);
+  function sendRequest() {
     submit({
+      data: { ...details, ...consent },
       country: country.id,
       prize,
-      data,
-      games: consolePrize ? games.map((g) => g.trim()).filter(Boolean) : [],
+      games: consolePrize ? gameList : [],
     });
   }
   return (
-    <form autoComplete="off" onSubmit={send}>
-      <div className="flex items-center gap-2 mb-3">
-        <img
-          src={"/flags/" + country.id + ".svg"}
-          width="28"
-          className="rounded-full"
-          alt=""
-        />
-        <b>{country.name}</b>
-        <button
-          type="button"
-          className="ml-auto text-purple-700"
-          onClick={change}
-        >
-          Change
-        </button>
-      </div>
-      <p className="rounded-xl bg-purple-50 p-3 mb-3">
-        <b>{displayPrize || prize}</b>
-        <br />
-        {giveaway
-          ? "After approval, complete the social tasks and reach 100% in the word game within two hours for delivery. No fees."
-          : "Demo only · Use fictional delivery details."}
-      </p>
-      {prize !== "$500 Gift Card" && (
-        <label>
-          Preferred color (optional)
-          <input
-            name="Color"
-            maxLength={40}
-            placeholder="Enter your preferred color"
-          />
-        </label>
-      )}
-      {fields.slice(0, 4).map((k) => (
-        <label key={k}>
-          {k}
-          <input
-            name={k}
-            required
-            pattern={
-              k === "Email" ? String.raw`\S+@\S+\.\S+` : String.raw`.*\S.*`
-            }
-            maxLength={90}
-            type={k === "Email" ? "email" : "text"}
-          />
-        </label>
-      ))}
-      <label>
-        Postal code · {country.example}
-        <input
-          required
-          name="Postal code"
-          maxLength={10}
-          placeholder={country.example}
-          value={postal}
-          aria-invalid={invalid}
-          onBlur={() => setInvalid(!!postal && !country.pattern.test(postal))}
-          onChange={(e) => {
-            setPostal(e.target.value.toUpperCase());
-            setInvalid(false);
-          }}
-        />
-      </label>
-      {invalid && (
-        <p role="alert" className="text-red-700 mb-3">
-          Use the format {country.example} for {country.name}.
-        </p>
-      )}
-      {consolePrize &&
-        games.map((game, i) => (
-          <label key={i}>
-            Game {i + 1} (optional)
-            <input
-              maxLength={70}
-              value={game}
-              onChange={(e) =>
-                setGames(games.map((g, j) => (j === i ? e.target.value : g)))
+    <div className="claim-flow" data-step={step}>
+      <h2 ref={heading} tabIndex={-1} className="outline-none">
+        <span className="sr-only">Step {step} of 4. </span>
+        {outside ? "Not eligible" : steps[step - 1][1]}
+      </h2>
+      <Stepper value={step} onValueChange={setStep} aria-label="Claim progress">
+        {steps.map(([label], i) => (
+          <StepperItem key={label} step={i + 1}>
+            <StepperTrigger>
+              <StepperIndicator />
+              {label}
+            </StepperTrigger>
+            {i < 3 && <StepperSeparator />}
+          </StepperItem>
+        ))}
+      </Stepper>
+      {step === 1 &&
+        (outside ? (
+          <>
+            <p>
+              Participation is limited to residents of the listed locations.
+            </p>
+            <button className="primary" onClick={() => setOutside(false)}>
+              Back to locations
+            </button>
+          </>
+        ) : (
+          <Flags
+            options={options}
+            choose={(c) => {
+              if (!c) return setOutside(true);
+              if (selected !== c.id) {
+                setPostal("");
+                setInvalid(false);
               }
+              select(c.id);
+              choose(c);
+              setStep(2);
+            }}
+          />
+        ))}
+      <form hidden={step !== 2} autoComplete="off" onSubmit={send}>
+        <div className="flex items-center gap-2 mb-3">
+          <img
+            src={"/flags/" + country.id + ".svg"}
+            width="28"
+            className="rounded-full"
+            alt=""
+          />
+          <b>{country.name}</b>
+          <button
+            type="button"
+            className="ml-auto text-purple-700 min-h-11"
+            onClick={() => setStep(1)}
+          >
+            Change
+          </button>
+        </div>
+        <p className="rounded-xl bg-purple-50 p-3 mb-3">
+          <b>{displayPrize || prize}</b>
+          <br />
+          {giveaway
+            ? "After approval, complete the social tasks and reach 100% in the word game within two hours for delivery. No fees."
+            : "Demo only · Use fictional delivery details."}
+        </p>
+        {prize !== "$500 Gift Card" && (
+          <label>
+            Preferred color (optional)
+            <input
+              name="Color"
+              maxLength={40}
+              placeholder="Enter your preferred color"
+            />
+          </label>
+        )}
+        {fields.slice(0, 4).map((k) => (
+          <label key={k}>
+            {k}
+            <input
+              name={k}
+              required
+              pattern={
+                k === "Email" ? String.raw`\S+@\S+\.\S+` : String.raw`.*\S.*`
+              }
+              maxLength={90}
+              type={k === "Email" ? "email" : "text"}
             />
           </label>
         ))}
-      {consolePrize && games.length < 10 && games.every((g) => g.trim()) && (
-        <button
-          type="button"
-          className="block text-purple-700 mb-2"
-          onClick={() => setGames([...games, ""])}
-        >
-          + Add another game
-        </button>
-      )}
-      <label>
-        Additional words (optional)
-        <textarea
-          name="Notes"
-          maxLength={350}
-          rows={2}
-          placeholder="Game preferences or delivery notes"
-        />
-      </label>
-      {showSample && (
-        <p className="my-3 text-sm">
-          Demo keyword <b>{country.word}</b> · Number <b>{country.number}</b> ·
-          No SMS required
-        </p>
-      )}
-      {giveaway && (
-        <label className="flex gap-2 my-3">
-          <input type="checkbox" name="rules" required style={{ width: 18 }} />
-          <span>
-            I agree to the{" "}
-            <a
-              className="underline"
-              target="_blank"
-              rel="noopener noreferrer"
-              href={giveaway.rules}
-            >
-              giveaway rules and privacy terms
-            </a>{" "}
-            from {giveaway.organizer}.
-          </span>
-        </label>
-      )}
-      {live ? (
-        <label className="flex gap-2">
+        <label>
+          Postal code · {country.example}
           <input
             required
-            type="checkbox"
-            name="consent"
-            style={{ width: 18 }}
+            name="Postal code"
+            maxLength={10}
+            placeholder={country.example}
+            value={postal}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? "postal-error" : undefined}
+            onChange={(e) => {
+              setPostal(e.target.value.toUpperCase());
+              setInvalid(false);
+            }}
           />
-          {giveaway
-            ? "I agree to send these details to the organizer’s private Telegram chat for eligibility review and delivery."
-            : "I agree to share these details with the organizer through a third-party messaging service for review."}
         </label>
-      ) : (
-        <p className="text-sm">Local preview only. Nothing is sent.</p>
+        {invalid && (
+          <p id="postal-error" role="alert" className="text-red-700 mb-3">
+            Use the format {country.example} for {country.name}.
+          </p>
+        )}
+        {consolePrize &&
+          games.map((game, i) => (
+            <label key={i}>
+              Game {i + 1} (optional)
+              <input
+                maxLength={70}
+                value={game}
+                onChange={(e) =>
+                  setGames(games.map((g, j) => (j === i ? e.target.value : g)))
+                }
+              />
+            </label>
+          ))}
+        {consolePrize && games.length < 10 && games.every((g) => g.trim()) && (
+          <button
+            type="button"
+            className="block text-purple-700 mb-2"
+            onClick={() => setGames([...games, ""])}
+          >
+            + Add another game
+          </button>
+        )}
+        <label>
+          Additional words (optional)
+          <textarea
+            name="Notes"
+            maxLength={350}
+            rows={2}
+            placeholder="Game preferences or delivery notes"
+          />
+        </label>
+        {showSample && (
+          <p className="my-3 text-sm">
+            Demo keyword <b>{country.word}</b> · Number <b>{country.number}</b>{" "}
+            · No SMS required
+          </p>
+        )}
+        <button className="primary">Continue</button>
+      </form>
+      {step === 3 && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setConsent(Object.fromEntries(new FormData(e.currentTarget)));
+            setStep(4);
+          }}
+        >
+          <p className="mb-4">
+            You’re entering for <b>{displayPrize || prize}</b> in{" "}
+            <b>{country.name}</b>. You can check your details on the next screen
+            before submitting.
+          </p>
+          <label className="flex gap-3 mb-4">
+            <input required type="checkbox" />I live in {country.name} and want
+            to participate.
+          </label>
+          {giveaway && (
+            <label className="flex gap-3 my-3">
+              <input type="checkbox" name="rules" required />
+              <span>
+                I agree to the{" "}
+                <a
+                  className="underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={giveaway.rules}
+                >
+                  giveaway rules and privacy terms
+                </a>{" "}
+                from {giveaway.organizer}.
+              </span>
+            </label>
+          )}
+          {live ? (
+            <label className="flex gap-3">
+              <input required type="checkbox" name="consent" />
+              {giveaway
+                ? "I agree to send these details to the organizer’s private Telegram chat for eligibility review and delivery."
+                : "I agree to share these details with the organizer through a third-party messaging service for review."}
+            </label>
+          ) : (
+            <p className="text-sm">Local preview only. Nothing is sent.</p>
+          )}
+          <button className="primary">Review my details</button>
+          <button
+            className="w-full min-h-11 text-purple-800"
+            type="button"
+            onClick={() => setStep(2)}
+          >
+            Back to details
+          </button>
+        </form>
       )}
-      <button className="primary">Request approval</button>
-    </form>
+      {step === 4 && (
+        <>
+          <div className="flex items-center gap-3 rounded-xl bg-violet-50 p-4">
+            <img
+              src={"/flags/" + country.id + ".svg"}
+              width="36"
+              className="rounded-full shrink-0"
+              alt=""
+            />
+            <div>
+              <b>{displayPrize || prize}</b>
+              <p>{country.name}</p>
+            </div>
+            <button
+              className="ml-auto text-purple-800 min-h-11 text-sm"
+              onClick={() => setStep(1)}
+            >
+              Change country
+            </button>
+          </div>
+          <dl className="my-3 divide-y divide-violet-100">
+            {[
+              ...fields.map((k) => [k, details[k]]),
+              ["Preferred color", details.Color],
+              ["Games", gameList.join(", ")],
+              ["Additional words", details.Notes],
+            ].map(
+              ([label, value]) =>
+                value?.trim() && (
+                  <div
+                    key={label}
+                    className="grid grid-cols-[38%_1fr] items-baseline gap-3 py-2"
+                  >
+                    <dt className="text-sm text-[#625674]">{label}</dt>
+                    <dd className="whitespace-pre-wrap wrap-anywhere font-medium">
+                      {value}
+                    </dd>
+                  </div>
+                ),
+            )}
+          </dl>
+          <p className="text-sm">
+            {live
+              ? "Your request will go to the organizer for review."
+              : "Local preview only. Nothing is sent."}
+          </p>
+          <button className="primary" onClick={sendRequest}>
+            Request approval
+          </button>
+          <button
+            className="w-full min-h-11 text-purple-800"
+            onClick={() => setStep(2)}
+          >
+            Edit details
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 
