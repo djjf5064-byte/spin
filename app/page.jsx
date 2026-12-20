@@ -1,34 +1,17 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Ticket,
   CircleHelp,
   ArrowDown,
-  X,
-  Copy,
-  Send,
   Gift,
-  Plus,
-  Check,
   RotateCcw,
+  X,
 } from "lucide-react";
 import confetti from "canvas-confetti";
-import countries from "./countries";
-const prizes = [
-  "PS5 Pro",
-  "iPhone Duo",
-  "iPhone 18 Pro Max",
-  "$500 Gift Card",
-  "Xbox",
-];
-const fields = [
-  "Full name",
-  "Email",
-  "Shipping address",
-  "City",
-  "Postal code",
-];
+import countries, { prizes } from "./countries";
+import { Flags, Delivery, Status, ticket } from "./Claim";
 function Product({ i }) {
   return i === 3 ? (
     <span className="voucher">
@@ -44,10 +27,114 @@ export default function Home() {
     [busy, spin] = useState(false),
     [winner, win] = useState(null),
     [step, show] = useState(""),
-    [data, set] = useState({}),
-    [country, pick] = useState(countries[0]),
-    [games, edit] = useState([""]),
-    [copy, copied] = useState("");
+    [country, pick] = useState(null),
+    [claim, setClaim] = useState(null),
+    [config, setConfig] = useState(null);
+  useEffect(() => {
+    fetch("/api/claims")
+      .then((r) => r.json())
+      .then(setConfig)
+      .catch(() => setConfig({ unavailable: true }));
+  }, []);
+  const retry = useRef(null);
+  useEffect(() => {
+    if (!config || config.unavailable || retry.current) return;
+    const saved = JSON.parse(sessionStorage.getItem("spinlyRetry") || "null");
+    if (!saved) return;
+    const origin = countries.find((c) => c.id === saved.country);
+    const index = prizes.indexOf(saved.prize);
+    if (
+      !origin ||
+      index < 0 ||
+      (config.allowed && !config.allowed.includes(origin.id))
+    )
+      return;
+    retry.current = saved;
+    sessionStorage.removeItem("spinlyRetry");
+    win(index);
+    pick(origin);
+    rotate(-index * 72);
+    open("Claim your prize");
+  }, [config]);
+  async function submit(payload) {
+    const next = ticket(payload);
+    setClaim(next);
+    open("Review");
+    function update(status, game) {
+      setClaim((current) =>
+        current?.ticket === next.ticket
+          ? { ...current, status, game }
+          : current,
+      );
+    }
+    if (!config.live) {
+      setTimeout(() => update("accepted"), 6000);
+      return;
+    }
+    try {
+      const post = async (body) => {
+        const response = await fetch("/api/claims", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(9000),
+        });
+        if (!response.ok) throw Error(String(response.status));
+        return response.json();
+      };
+      const retryGame =
+        retry.current?.country === payload.country &&
+        retry.current?.prize === payload.prize
+          ? retry.current.game
+          : undefined;
+      const { key } = await post({
+        ...payload,
+        ticket: next.ticket,
+        retryGame,
+      });
+      while (Date.now() - next.start < 45000) {
+        await new Promise((resolve) => setTimeout(resolve, 1300));
+        const { status } = await post({ key });
+        if (Date.now() - next.start >= 45000) return;
+        if (status !== "pending") {
+          update(status, key);
+          return;
+        }
+      }
+    } catch (err) {
+      if (Date.now() - next.start < 45000)
+        update(err.message === "429" ? "limited" : "error");
+    }
+  }
+  useEffect(() => {
+    if (["declined", "limited"].includes(claim?.status)) {
+      const timer = setTimeout(
+        () => {
+          setClaim(null);
+          open("Claim your prize");
+        },
+        Math.max(0, claim.start + 5000 - Date.now()) + 2600,
+      );
+      return () => clearTimeout(timer);
+    }
+    if (claim?.status !== "accepted") return;
+    const timer = setTimeout(
+      () => {
+        sessionStorage.setItem(
+          "spinlyPlay",
+          JSON.stringify({
+            ticket: claim.ticket,
+            game: claim.game,
+            prize: claim.prize,
+            country: claim.country,
+          }),
+        );
+        location.assign("/play");
+      },
+      Math.max(0, claim.start + 5000 - Date.now()) + 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [claim]);
   const wheel = useRef(),
     dialog = useRef(),
     reduce = useReducedMotion();
@@ -57,6 +144,7 @@ export default function Home() {
     dialog.current.scrollTop = 0;
   }
   function start() {
+    retry.current = null;
     if (busy) return;
     wheel.current.scrollIntoView({
       block: "center",
@@ -76,7 +164,7 @@ export default function Home() {
     if (!reduce)
       confetti({ particleCount: 100, spread: 100, origin: { y: 0.65 } });
   }
-  const selected = games.map((x) => x.trim()).filter(Boolean);
+
   const result = winner !== null && !busy;
   return (
     <main>
@@ -128,7 +216,7 @@ export default function Home() {
             className="gold"
             disabled={busy}
             onClick={() => {
-              if (result) open("Claim your prize");
+              if (result) open("Choose your country");
               else {
                 wheel.current.scrollIntoView({
                   behavior: reduce ? "instant" : "smooth",
@@ -190,7 +278,7 @@ export default function Home() {
             className="hub"
             ref={wheel}
             disabled={busy}
-            onClick={() => (result ? open("Claim your prize") : start())}
+            onClick={() => (result ? open("Choose your country") : start())}
           >
             {result ? "Claim" : "SPIN"}
           </button>
@@ -199,14 +287,14 @@ export default function Home() {
       <footer aria-live="polite">
         {result ? (
           <div className="flex gap-4 justify-center items-center flex-wrap">
-            <button onClick={() => open("Claim your prize")}>
+            <button onClick={() => open("Choose your country")}>
               Your result ·{" "}
               <strong className="text-yellow-300">{prizes[winner]} →</strong>
             </button>
             <button
               className="flex gap-1 items-center"
               onClick={() => {
-                edit([""]);
+                setClaim(null);
                 start();
               }}
             >
@@ -217,204 +305,102 @@ export default function Home() {
           "Demo only · No real prizes or payments"
         )}
       </footer>
-      <dialog ref={dialog} onClose={() => show("")}>
+      <dialog
+        className={step === "Choose your country" ? "wide" : ""}
+        ref={dialog}
+        onCancel={(e) => {
+          if (step === "Review") e.preventDefault();
+        }}
+        onClose={() => show("")}
+      >
         <motion.div
           key={step}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
         >
-          <button
-            className="float-right p-1"
-            aria-label="Close"
-            onClick={() => dialog.current.close()}
-          >
-            <X />
-          </button>
-          <h2>{step}</h2>
+          {step !== "Review" && (
+            <>
+              <button
+                className="float-right p-1"
+                aria-label="Close"
+                onClick={() => dialog.current.close()}
+              >
+                <X />
+              </button>
+              <h2>{step}</h2>
+            </>
+          )}
           {step === "How it works" && (
             <div className="space-y-4">
-              <p>1. Press SPIN on the wheel. Each prize has a 1 in 5 chance.</p>
               <p>
-                2. Select Claim and enter fictional shipping details. Choose a
-                flag to see sample SMS instructions. For a PS5 Pro, add up to
-                ten game titles.
+                1. Spin the wheel. When it stops, select Claim and choose your
+                country or region. Only listed locations are eligible.
               </p>
               <p>
-                3. Preview the Telegram message. Nothing is sent or saved on a
-                server.
+                2. Enter fictional delivery details and any game preferences.
               </p>
-              <button
-                className="primary"
-                onClick={() => {
-                  dialog.current.close();
-                  wheel.current.focus();
-                }}
-              >
-                Go to wheel
-              </button>
+              <p>
+                3. Wait up to 45 seconds for a decision. This is a demo with no
+                real prizes.
+              </p>
             </div>
           )}
-          {step === "Claim your prize" && (
-            <form
-              autoComplete="off"
-              onSubmit={(e) => {
-                e.preventDefault();
-                open("Choose your country");
-              }}
-            >
-              <div className="flex items-center justify-center gap-4 bg-purple-100 rounded-2xl h-24 text-xl font-bold">
-                <Product i={winner} />
-                {prizes[winner]}
-              </div>
-              <p className="my-3 text-slate-600">
-                Use sample details only. Nothing is sent.
-              </p>
-              {fields.map((k) => (
-                <label key={k}>
-                  {k}
-                  <input
-                    required
-                    type={k === "Email" ? "email" : "text"}
-                    maxLength={90}
-                    value={data[k] || ""}
-                    onChange={(e) => set({ ...data, [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-              <button className="primary">Choose country →</button>
-            </form>
-          )}
-          {step === "Choose your country" && (
-            <>
-              <p>Choose your shipping country to see sample SMS details.</p>
-              <div className="grid grid-cols-3 gap-2 my-6">
-                {countries.map((c) => (
-                  <button
-                    key={c[0]}
-                    className="border border-purple-200 rounded-xl py-4 hover:bg-purple-100 text-sm"
-                    onClick={() => {
-                      pick(c);
-                      copied("");
-                      open(c[1]);
-                    }}
-                  >
-                    <img
-                      className="w-12 mx-auto mb-2 rounded"
-                      src={"/" + c[0] + ".svg"}
-                      alt=""
-                    />
-                    {c[1]}
-                  </button>
-                ))}
-              </div>
-              <button onClick={() => open("Claim your prize")}>
-                ← Edit details
-              </button>
-            </>
-          )}
-          {step === country[1] && (
-            <>
-              {["SMS keyword", "SMS number"].map((s, i) => (
-                <button
-                  className="w-full flex gap-3 p-3 rounded-xl bg-purple-50 mb-2"
-                  key={s}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(country[i + 2]);
-                      copied(s);
-                    } catch {
-                      copied("Unavailable");
-                    }
-                  }}
-                >
-                  {s}
-                  <strong className="ml-auto">{country[i + 2]}</strong>
-                  {copy === s ? <Check /> : <Copy />}
-                </button>
-              ))}
-              {copy === "Unavailable" && "Clipboard unavailable."}
-              <p className="mb-6">Demo only · No SMS required</p>
-              {winner === 0 && (
-                <>
-                  <strong>PS5 game preferences · {selected.length}/10</strong>
-                  {games.map((g, i) => (
-                    <label key={i}>
-                      Game {i + 1}
-                      <input
-                        autoFocus={i > 0}
-                        maxLength={70}
-                        value={g}
-                        onChange={(e) =>
-                          edit(
-                            games.map((v, j) => (j === i ? e.target.value : v)),
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
-                  {games.length < 10 && games.every((g) => g.trim()) && (
-                    <button
-                      className="flex text-purple-700"
-                      onClick={() => edit([...games, ""])}
-                    >
-                      <Plus />
-                      Add another game
-                    </button>
-                  )}
-                </>
-              )}
-              <button
-                className="primary"
-                onClick={() => open("Telegram preview")}
-              >
-                Preview submission
-              </button>
-              <button onClick={() => open("Choose your country")}>
-                ← Change country
-              </button>
-            </>
-          )}
-          {step === "Telegram preview" && (
-            <>
-              <div className="bg-sky-100 p-4 rounded-xl">
-                <div className="bg-white rounded-xl p-4 break-words">
-                  <strong className="flex gap-2 text-sky-600">
-                    <Send /> Spinly Bot
-                  </strong>
-                  <h3 className="font-bold my-3">🎁 Demo · {prizes[winner]}</h3>
-                  {fields.map((k) => (
-                    <p key={k}>{data[k]}</p>
-                  ))}
-                  {country[1]}
-                  {winner === 0 && selected.length > 0 && (
-                    <>
-                      <h3 className="mt-4 font-bold">
-                        Requested games ({selected.length})
-                      </h3>
-                      {selected.map((g, i) => (
-                        <p key={i}>
-                          {i + 1}. {g}
-                        </p>
-                      ))}
-                    </>
-                  )}
-                </div>
-              </div>
-              <p className="mt-4">Local preview only. No message was sent.</p>
-              <button
-                className="primary"
-                onClick={() => {
-                  dialog.current.close();
-                  edit([""]);
-                  set({});
-                  win(null);
-                  rotate(0);
+          {step === "Choose your country" &&
+            (!config ? (
+              <p>Checking availability…</p>
+            ) : config.unavailable ? (
+              <p>Location check unavailable. Try again later.</p>
+            ) : (
+              <Flags
+                choose={(c) => {
+                  if (
+                    !c ||
+                    (config.allowed && !config.allowed.includes(c.id))
+                  ) {
+                    pick(null);
+                    open("Not eligible");
+                    return;
+                  }
+                  pick(c);
+                  open("Claim your prize");
                 }}
+              />
+            ))}
+          {step === "Not eligible" && (
+            <>
+              <p>
+                Participation is limited to residents of the listed locations.
+                We can’t accept a request from your location.
+              </p>
+              <button
+                className="primary"
+                onClick={() => open("Choose your country")}
               >
-                Finish demo
+                Back to locations
               </button>
-              <button onClick={() => open(country[1])}>← Back</button>
             </>
+          )}
+          {step === "Claim your prize" && country && (
+            <Delivery
+              country={country}
+              prize={prizes[winner]}
+              live={config.live}
+              change={() => open("Choose your country")}
+              submit={submit}
+            />
+          )}
+          {step === "Review" && claim && (
+            <Status
+              claim={claim}
+              continuing
+              finish={() => {
+                dialog.current.close();
+                win(null);
+                rotate(0);
+                pick(null);
+                setClaim(null);
+              }}
+            />
           )}
         </motion.div>
       </dialog>
