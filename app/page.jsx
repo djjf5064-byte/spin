@@ -59,12 +59,7 @@ export default function Home() {
     if (!saved) return;
     const origin = countries.find((c) => c.id === saved.country);
     const index = prizes.indexOf(saved.prize);
-    if (
-      !origin ||
-      index < 0 ||
-      (config.allowed && !config.allowed.includes(origin.id))
-    )
-      return;
+    if (!origin || index < 0) return;
     retry.current = saved;
     token.current = saved.token;
     sessionStorage.removeItem("spinlyRetry");
@@ -186,10 +181,6 @@ export default function Home() {
           body: JSON.stringify({ action: "spin" }),
           signal: AbortSignal.timeout(9000),
         });
-        if (r.status === 403) {
-          open("Not eligible");
-          return;
-        }
         if (!r.ok) throw Error();
         const draw = await r.json();
         if (draw.error) {
@@ -469,14 +460,11 @@ export default function Home() {
             (!config ? (
               <p>Checking availability…</p>
             ) : config.unavailable ? (
-              <p>Location check unavailable. Try again later.</p>
+              <p>Claims are temporarily unavailable. Try again later.</p>
             ) : (
               <Flags
                 choose={(c) => {
-                  if (
-                    !c ||
-                    (config.allowed && !config.allowed.includes(c.id))
-                  ) {
+                  if (!c) {
                     pick(null);
                     open("Not eligible");
                     return;
@@ -490,15 +478,12 @@ export default function Home() {
             <>
               <p>
                 Participation is limited to residents of the listed locations.
-                We can’t accept a request from your location.
               </p>
               <button
                 className="primary"
-                onClick={() =>
-                  result ? open("Choose your country") : dialog.current.close()
-                }
+                onClick={() => open("Choose your country")}
               >
-                {result ? "Back to locations" : "Close"}
+                Back to locations
               </button>
             </>
           )}

@@ -10,7 +10,7 @@ import { socialSettings, socialReviewText } from "./social.js";
 import { panel, promptFor } from "./panel.js";
 import { words, advance } from "../../words.js";
 import { randomUUID, createHash } from "node:crypto";
-import countries, { prizes, fields, matchesLocation } from "../../countries.js";
+import countries, { prizes, fields } from "../../countries.js";
 
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -26,30 +26,12 @@ function available() {
     env.UPSTASH_REDIS_REST_TOKEN
   );
 }
-function iso(req) {
-  return req.headers.get("x-vercel-ip-country")?.toLowerCase();
-}
-function allowedLocations(req) {
-  const code = iso(req);
-  return countries
-    .filter(
-      (c) =>
-        c.id === code ||
-        (c.id === "dom" &&
-          ["gp", "bl", "mf", "mq", "gf", "pm", "yt", "wf", "pf", "nc"].includes(
-            code,
-          )),
-    )
-    .map((c) => c.id);
-}
-export function GET(req) {
+export function GET() {
   const live = env.SPINLY_REVIEW === "telegram";
-  const allowed = env.VERCEL ? allowedLocations(req) : null;
   const manual = env.SPINLY_FULFILLMENT === "manual";
   const giveaway = manual && live && available() ? campaign(env) : null;
   return reply({
     live,
-    allowed,
     giveaway,
     images: {
       1: officialImage(env.SPINLY_FOLD_IMAGE),
@@ -151,7 +133,6 @@ export async function POST(req) {
     const giveaway = campaign(env);
     if (env.SPINLY_FULFILLMENT === "manual" && !giveaway) return fail(503);
     if (body.action === "spin") {
-      if (!allowedLocations(req).length) return fail(403);
       if (!giveaway) return fail();
       const social = await socialSettings(redis);
       if (!social.post || !social.page) return fail(503);
@@ -173,7 +154,6 @@ export async function POST(req) {
       !fields.every((k) => valid(data[k], 90)) ||
       !/^\S+@\S+\.\S+$/.test(data.Email) ||
       !location.pattern.test(data["Postal code"]) ||
-      !matchesLocation(location, data["Postal code"], iso(req)) ||
       !Array.isArray(games) ||
       games.length > 10 ||
       !games.every((g) => valid(g, 70)) ||

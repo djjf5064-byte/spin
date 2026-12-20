@@ -103,8 +103,14 @@ test("private Telegram review with mock transports", async (t) => {
       Notes: "Example note",
     },
   };
-  assert.deepEqual((await GET(request({}, "US")).json()).allowed, []);
-  assert.equal((await POST(request(body, "US"))).status, 400);
+  // A traveler can select their home country regardless of the network location.
+  assert.deepEqual(
+    await GET(request({}, "US")).json(),
+    await GET(request({}, "FR")).json(),
+  );
+  for (const country of ["us", "ca", "it", "", null, undefined]) {
+    assert.equal((await POST(request({ ...body, country }, "FR"))).status, 400);
+  }
   assert.equal(
     (
       await POST(
@@ -119,7 +125,7 @@ test("private Telegram review with mock transports", async (t) => {
     400,
   );
   assert.equal(messages.length, 0);
-  const { key } = await (await POST(request(body))).json();
+  const { key } = await (await POST(request(body, "US"))).json();
   assert.equal(messages.length, 1);
   for (const text of [
     body.ticket,

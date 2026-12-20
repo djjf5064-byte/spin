@@ -21,7 +21,7 @@ Set `SPINLY_ORGANIZER`, `SPINLY_SUPPORT_EMAIL`, `SPINLY_RULES_URL` (public HTTPS
 - Use `/deliveries` in the private admin chat. Match the ticket to its original delivery review for the address, requested color and notes. Arrange shipping yourself and use `/sent TICKET` after dispatch. This removes the queue entry without replenishing the awarded stock. The queue stores ticket and prize only. Keep the original message until fulfillment, and delete personal information in accordance with the published retention policy.
 - Run `npm test` for mock checks. Set `REDIS_BIN_DIR` to a directory containing redis-server and redis-cli to include the isolated 250-unit inventory test.
 
-- At `/`, spin first, then select Claim and choose an eligible location. Local mode simulates acceptance after six seconds. Vercel deployments check the IP country at selection. IP location is approximate and cannot verify residence. Postal rules check format only.
+- At `/`, spin first, then select Claim and choose an eligible location. Local mode simulates acceptance after six seconds. Eligibility uses the selected country or region. IP geolocation does not override it. Postal rules check format only. The organizer must check residence during review.
 - At `/telegram-demo.html`, try both roles in one tab. Select the example prize before the location. The panel edits sample keywords and numbers for that tab only. Each request has a separate review card. Refreshing clears the preview. This page never contacts Telegram.
 - For the main flow, edit sample values and formats in `app/countries.js`. The icons in `public/flags` use flag-icons under the MIT license in `flag-license.txt`, plus custom DOM and Réunion artwork.
 
@@ -49,7 +49,7 @@ node --env-file=.env.local scripts/telegram.mjs connect https://YOUR-DOMAIN
 
 6. Send `/panel` in the private chat. Under Social tasks set the page and post before testing. If the panel does not respond, verify that the deployment accepts public webhook requests and the admin ID and secret match.
 
-Verify from an eligible location using fictional details and the consent checkbox. Each submission sends a private message to the admin. Only the configured admin can accept or decline. The server checks Vercel location again on submission. Keep Vercel's trusted location headers intact. Missing location or configuration blocks Telegram submissions.
+Verify from an eligible location using fictional details and the consent checkbox. Each submission sends a private message to the admin. Only the configured admin can accept or decline. The server rejects missing or unlisted countries and checks the postal format for the selected location before sending a request.
 
 Redis stores a temporary status, a ticket deduplication key for one day and an IP hash for 15 seconds to limit repeated sends. Delivery information remains in the Telegram chat per its retention settings. The 45-second popup timeout does not delete messages. Set an appropriate chat auto-delete policy before testing.
 

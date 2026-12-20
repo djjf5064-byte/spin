@@ -35,20 +35,3 @@ export default entries.map(([id, name, example, pattern], i) => ({
   word: "DEMO" + (i + 1),
   number: "000" + String(i + 1).padStart(2, "0"),
 }));
-export function matchesLocation(country, postal, iso) {
-  if (country.id !== "dom") return country.id === iso;
-  return (
-    {
-      gp: "971",
-      bl: "971",
-      mf: "971",
-      mq: "972",
-      gf: "973",
-      pm: "975",
-      yt: "976",
-      wf: "986",
-      pf: "987",
-      nc: "988",
-    }[iso] === postal.slice(0, 3)
-  );
-}
