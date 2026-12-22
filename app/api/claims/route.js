@@ -26,10 +26,33 @@ function available() {
     env.UPSTASH_REDIS_REST_TOKEN
   );
 }
-export function GET() {
-  const live = env.SPINLY_REVIEW === "telegram";
-  const manual = env.SPINLY_FULFILLMENT === "manual";
-  const giveaway = manual && live && available() ? campaign(env) : null;
+// A successful authenticated /panel exchange proves both directions work.
+// Rotating the bot, webhook secret or admin requires a fresh check.
+function panelKey() {
+  return (
+    "panel-ready:" +
+    createHash("sha256")
+      .update(
+        JSON.stringify([
+          env.TELEGRAM_BOT_TOKEN,
+          env.TELEGRAM_ADMIN_ID,
+          env.TELEGRAM_WEBHOOK_SECRET,
+        ]),
+      )
+      .digest("hex")
+  );
+}
+async function ready() {
+  const [panelSeen, social] = await Promise.all([
+    redis("GET", panelKey()),
+    socialSettings(redis),
+  ]);
+  return !!(panelSeen && social.page && social.post);
+}
+export async function GET() {
+  const live = env.SPINLY_REVIEW === "telegram" && available();
+  const giveaway = live ? campaign(env) : null;
+  const open = giveaway && (await ready().catch(() => false));
   return reply({
     live,
     giveaway,
@@ -37,7 +60,7 @@ export function GET() {
       1: officialImage(env.SPINLY_FOLD_IMAGE),
       2: officialImage(env.SPINLY_PRO_IMAGE),
     },
-    unavailable: (live && !available()) || (manual && !giveaway),
+    unavailable: !open,
   });
 }
 async function redis(...command) {
@@ -114,10 +137,14 @@ export async function POST(req) {
         /^(words|edit|menu):/.test(body.callback_query?.data)
       ) {
         const ok = await panel(body, redis, telegram, env.TELEGRAM_ADMIN_ID);
+        if (ok && body.message?.text?.trim() === "/panel")
+          await redis("SET", panelKey(), "1");
         return ok ? reply({ ok: true }) : fail(403);
       }
       return await callback(body.callback_query);
     }
+    const giveaway = campaign(env);
+    if (!giveaway) return fail(503);
     if (body.game) return await play(body);
     if (body.key) {
       if (!/^[a-f0-9-]{36}$/.test(body.key)) return fail();
@@ -130,18 +157,14 @@ export async function POST(req) {
       req.headers.get("x-forwarded-for") ||
       "unknown";
     const hash = createHash("sha256").update(ip).digest("hex");
-    const giveaway = campaign(env);
-    if (env.SPINLY_FULFILLMENT === "manual" && !giveaway) return fail(503);
     if (body.action === "spin") {
-      if (!giveaway) return fail();
-      const social = await socialSettings(redis);
-      if (!social.post || !social.page) return fail(503);
+      if (!(await ready())) return fail(503);
       return reply(await draw(redis, hash));
     }
     const { data, games, prize, ticket } = body;
     const location = countries.find((c) => c.id === body.country);
     if (
-      (giveaway && data?.rules !== "on") ||
+      data?.rules !== "on" ||
       (data?.Color !== undefined &&
         data.Color !== "" &&
         !valid(data.Color, 40)) ||
@@ -174,7 +197,7 @@ export async function POST(req) {
       );
       if (
         previous?.status !== "declined" ||
-        previous.token !== (giveaway ? body.token : undefined) ||
+        previous.token !== body.token ||
         previous.prize !== prize ||
         previous.country !== location.id
       )
@@ -187,15 +210,11 @@ export async function POST(req) {
       return fail(409);
     const key = randomUUID();
     await redis("SET", "review:" + key, "pending", "EX", 45);
-    if (
-      giveaway &&
-      !(await bind(redis, body.token, prize, key, body.retryGame))
-    )
+    if (!(await bind(redis, body.token, prize, key, body.retryGame)))
       return fail(409);
-    const displayPrize =
-      giveaway && prize === prizes[1] ? giveaway.model : prize;
+    const displayPrize = prize === prizes[1] ? giveaway.model : prize;
     const text = [
-      (giveaway ? "Delivery review · #" : "Spinly demo · #") + ticket,
+      "Delivery review · #" + ticket,
       displayPrize + " · " + location.name,
       "Color: " + (data.Color || "No preference"),
       ...fields.map((k) => k + ": " + data[k]),
@@ -210,7 +229,8 @@ export async function POST(req) {
         country: location.id,
         prize,
         ...progress,
-        ...(giveaway ? { token: body.token, displayPrize } : {}),
+        token: body.token,
+        displayPrize,
       }),
       "EX",
       7200,
@@ -254,6 +274,7 @@ async function play({ game, round, action, tasks, answer, version, username }) {
   const raw = await redis("GET", id);
   if (!raw) return fail(410);
   const state = JSON.parse(raw);
+  if (!state.token) return fail(410);
   const save = () =>
     redis("EVAL", replaceGame, 1, id, raw, JSON.stringify(state));
   const prompt = () => promptFor(redis, state.country, state.round, words);
@@ -311,7 +332,7 @@ async function play({ game, round, action, tasks, answer, version, username }) {
       delete state.pending;
       delete state.pendingWord;
       state.status = status;
-      if (state.token && state.score === 100) {
+      if (state.score === 100) {
         if (!(await complete(redis, game, raw, state))) return fail(409);
         await telegram("sendMessage", {
           chat_id: env.TELEGRAM_ADMIN_ID,

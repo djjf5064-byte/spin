@@ -10,8 +10,8 @@ TELEGRAM_ADMIN_ID=
 TELEGRAM_WEBHOOK_SECRET=${randomBytes(32).toString("hex")}
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
-# Switch demo to telegram after the five values above are ready.
-SPINLY_REVIEW=demo
+# Review remains unavailable without all five settings above.
+SPINLY_REVIEW=telegram
 # Switch off to manual only when inventory and fulfillment are confirmed.
 SPINLY_FULFILLMENT=off
 SPINLY_ORGANIZER=""

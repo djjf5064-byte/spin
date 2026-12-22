@@ -10,7 +10,6 @@ import {
 import { motion, useReducedMotion } from "framer-motion";
 import confetti from "canvas-confetti";
 import { Social } from "./Social";
-import { advance, words } from "../words";
 
 async function request(game, action, round, extra = {}) {
   const response = await fetch("/api/claims", {
@@ -35,7 +34,7 @@ export default function Play() {
   const { round, score, status } = state;
   const pending = status === "pending";
   const done = score === 100;
-  const word = session?.game ? state.word : words[round];
+  const word = state.word;
   const social = score === 0;
   const declined = status === "declined";
   useEffect(() => {
@@ -93,13 +92,11 @@ export default function Play() {
     setSending(true);
     setNotice("");
     try {
-      const next = session.game
-        ? await request(session.game, "social", 0, {
-            tasks,
-            username,
-            version: state.social.version,
-          })
-        : { score: 0, round: 0, status: "pending" };
+      const next = await request(session.game, "social", 0, {
+        tasks,
+        username,
+        version: state.social.version,
+      });
       if (!next.score && next.status === "ready")
         setNotice("The checklist changed. Please review the current tasks.");
       apply(next);
@@ -113,15 +110,11 @@ export default function Play() {
 
   useEffect(() => {
     const saved = JSON.parse(sessionStorage.getItem("spinlyPlay") || "null");
-    if (!saved) {
+    if (!saved?.game || !saved.token || !saved.giveaway) {
       location.replace("/");
       return;
     }
     setSession(saved);
-    if (!saved.game) {
-      if (saved.state) setState(saved.state);
-      setSyncing(false);
-    }
   }, []);
   function apply(next) {
     if (next.status === "pending" && !next.word) next = { ...next, word };
@@ -138,11 +131,6 @@ export default function Play() {
           colors: ["#ffcc42", "#9655ff", "#e44acf"],
         });
     }
-    if (!session.game && next.status !== "pending")
-      sessionStorage.setItem(
-        "spinlyPlay",
-        JSON.stringify({ ...session, state: next }),
-      );
   }
   useEffect(() => {
     if (!session || notice || (!pending && !syncing)) return;
@@ -150,11 +138,7 @@ export default function Play() {
     const timer = setTimeout(
       async () => {
         try {
-          const next = session.game
-            ? await request(session.game, "status")
-            : social
-              ? { round: 0, score: 10, status: "ready" }
-              : { round: round + 1, score: advance(score), status: "accepted" };
+          const next = await request(session.game, "status");
           if (!cancelled) apply(next);
         } catch {
           if (!cancelled) {
@@ -163,7 +147,7 @@ export default function Play() {
           }
         }
       },
-      syncing ? 0 : social && !session.game ? 5000 : 1400,
+      syncing ? 0 : 1400,
     );
     return () => {
       cancelled = true;
@@ -182,16 +166,14 @@ export default function Play() {
     setNotice("");
     setSending(true);
     try {
-      if (session.game) {
-        const next = await request(session.game, "submit", round, {
-          answer: answer.trim().normalize("NFC").toUpperCase(),
-        });
-        if (next.status === "mismatch") {
-          setNotice("The word changed. Type the new word above.");
-          setAnswer("");
-        }
-        apply(next);
-      } else setState({ ...state, status: "pending" });
+      const next = await request(session.game, "submit", round, {
+        answer: answer.trim().normalize("NFC").toUpperCase(),
+      });
+      if (next.status === "mismatch") {
+        setNotice("The word changed. Type the new word above.");
+        setAnswer("");
+      }
+      apply(next);
     } catch {
       setNotice("Couldn’t confirm submission. Refresh to check this round.");
       setSyncing(true);
@@ -251,7 +233,7 @@ export default function Play() {
               <motion.b
                 key={round}
                 className="text-green-700"
-                initial={{ opacity: 0, y: reduce ? 0 : 8 }}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
               >
                 +{gain}% added
@@ -292,15 +274,12 @@ export default function Play() {
           ) : done ? (
             <div className="text-center py-6">
               <Trophy size={72} className="mx-auto text-amber-500 mb-4" />
-              {session.giveaway ? (
-                <p>
-                  You reached 100%. Your ticket is in the delivery queue. Keep
-                  ticket #{session.ticket} and contact{" "}
-                  {session.giveaway.support} with delivery questions.
-                </p>
-              ) : (
-                "You reached 100%. Thanks for playing!"
-              )}
+
+              <p>
+                You reached 100%. Your ticket is in the delivery queue. Keep
+                ticket #{session.ticket} and contact {session.giveaway.support}{" "}
+                with delivery questions.
+              </p>
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -357,25 +336,17 @@ export default function Play() {
             </form>
           )}
           <p className="text-sm text-center text-slate-600">
-            {session.giveaway ? (
-              <>
-                {session.giveaway.organizer} ·{" "}
-                <a
-                  className="underline"
-                  href={session.giveaway.rules}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Rules & privacy
-                </a>
-              </>
-            ) : (
-              <>
-                Free demo ·{" "}
-                {session.game ? "Organizer review" : "Simulated approval"} · No
-                real prizes
-              </>
-            )}
+            <>
+              {session.giveaway.organizer} ·{" "}
+              <a
+                className="underline"
+                href={session.giveaway.rules}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Rules & privacy
+              </a>
+            </>
           </p>
         </article>
         <button

@@ -2,7 +2,7 @@
 
 Use Node 24, run `npm ci` and `npm run dev`. Run `node --test test/claims.test.mjs` for postal rules and simulated bot calls. Build with `npm run build` and serve with `npm start`.
 
-Demo mode is the default. Use fictional data in both local and Telegram test modes. Only the manual fulfillment mode below uses server-issued draws and real inventory. There is no SMS, payment, carrier or automatic shipping integration.
+Entries are closed by default. Visitors can browse the prize lineup. Server-issued draws require manual fulfillment settings, a successful private /panel exchange and configured social page and post. Shipping is arranged by the organizer.
 
 ## Private setup for spinly-spin.vercel.app
 
@@ -21,11 +21,10 @@ Set `SPINLY_ORGANIZER`, `SPINLY_SUPPORT_EMAIL`, `SPINLY_RULES_URL` (public HTTPS
 - Use `/deliveries` in the private admin chat. Match the ticket to its original delivery review for the address, requested color and notes. Arrange shipping yourself and use `/sent TICKET` after dispatch. This removes the queue entry without replenishing the awarded stock. The queue stores ticket and prize only. Keep the original message until fulfillment, and delete personal information in accordance with the published retention policy.
 - Run `npm test` for mock checks. Set `REDIS_BIN_DIR` to a directory containing redis-server and redis-cli to include the isolated 250-unit inventory test.
 
-- At `/`, spin first, then select Claim and choose an eligible location. Local mode simulates acceptance after six seconds. Eligibility uses the selected country or region. IP geolocation does not override it. Postal rules check format only. The organizer must check residence during review.
-- At `/telegram-demo.html`, try both roles in one tab. Select the example prize before the location. The panel edits sample keywords and numbers for that tab only. Each request has a separate review card. Refreshing clears the preview. This page never contacts Telegram.
-- For the main flow, edit sample values and formats in `app/countries.js`. The icons in `public/flags` use flag-icons under the MIT license in `flag-license.txt`, plus custom DOM and Réunion artwork.
+- At `/`, spin first, then select Claim and choose an eligible location. Eligibility uses the selected country or region. IP geolocation does not override it. Postal rules check format only. The organizer must check residence during review.
+- For the main flow, edit postal formats in `app/countries.js`. The icons in `public/flags` use flag-icons under the MIT license in `flag-license.txt`, plus custom DOM and Réunion artwork.
 
-## Optional Telegram test on Vercel
+## Telegram setup on Vercel
 
 1. Open [BotFather](https://t.me/BotFather) and use `/newbot` to create a dedicated bot. Open the bot in a private chat and tap Start.
 2. In a trusted local checkout with Node 24, run `npm run setup:private` and put `TELEGRAM_BOT_TOKEN` in the ignored `.env.local` file. Never share the file or paste secrets into chat. Run `node --env-file=.env.local scripts/telegram.mjs id`. Send the displayed challenge to your bot from the intended admin account. The helper prints your numeric admin ID. This step requires a new bot without a webhook.
@@ -49,7 +48,7 @@ node --env-file=.env.local scripts/telegram.mjs connect https://YOUR-DOMAIN
 
 6. Send `/panel` in the private chat. Under Social tasks set the page and post before testing. If the panel does not respond, verify that the deployment accepts public webhook requests and the admin ID and secret match.
 
-Verify from an eligible location using fictional details and the consent checkbox. Each submission sends a private message to the admin. Only the configured admin can accept or decline. The server rejects missing or unlisted countries and checks the postal format for the selected location before sending a request.
+Use a separate deployment, bot and Redis database for end-to-end testing with fictional data. Live draws reserve real stock. Each submission sends a private message to the admin. Only the configured admin can accept or decline. The server rejects missing or unlisted countries and checks the postal format for the selected location before sending a request.
 
 Redis stores a temporary status, a ticket deduplication key for one day and an IP hash for 15 seconds to limit repeated sends. Delivery information remains in the Telegram chat per its retention settings. The 45-second popup timeout does not delete messages. Set an appropriate chat auto-delete policy before testing.
 
@@ -80,7 +79,7 @@ Supported platform names are instagram, facebook, tiktok, x (or twitter), youtub
 
 ## Progress and retries
 
-After approval, the main page opens `/play`. The player checks all three tasks and enters the public username they used on the platform configured with `/page`. This is a separate manual review. The administrator gets the ticket, participant profile, organizer page, post and tasks in the private chat. Check the public activity and select Accept or Decline within 45 seconds. Only acceptance awards the first 10% and unlocks word entry. A decline or timeout allows resubmission on the same ticket. Spinly never requests a social password or login code. It does not independently verify account ownership or activity. The public username is included in the admin chat and is not persisted in the Redis game record. Local mode uses a sample checklist and simulated approvals. The separate admin preview at `/telegram-demo.html` simulates delivery reviews only.
+After approval, the main page opens `/play`. The player checks all three tasks and enters the public username they used on the platform configured with `/page`. This is a separate manual review. The administrator gets the ticket, participant profile, organizer page, post and tasks in the private chat. Check the public activity and select Accept or Decline within 45 seconds. Only acceptance awards the first 10% and unlocks word entry. A decline or timeout allows resubmission on the same ticket. Spinly never requests a social password or login code. It does not independently verify account ownership or activity. The public username is included in the admin chat and is not persisted in the Redis game record.
 
 The browser checks the displayed word before sending its normalized value for a server-side match. Mismatches never reach the organizer. The administrator reviews the configured game word, ticket, round and score. Each approval adds 2–5 points, excluding rolls that would leave 99 or exceed 100. No additional SMS or codes are needed.
 

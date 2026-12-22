@@ -6,7 +6,8 @@ import {
   CircleHelp,
   ArrowDown,
   Gift,
-  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
   X,
 } from "lucide-react";
 import confetti from "canvas-confetti";
@@ -33,6 +34,7 @@ function Product({ i, image }) {
   );
 }
 export default function Home() {
+  const [featured, feature] = useState(0);
   const [angle, rotate] = useState(0),
     [busy, spin] = useState(false),
     [winner, win] = useState(null),
@@ -50,6 +52,7 @@ export default function Home() {
   const token = useRef(null);
   const [drawing, setDrawing] = useState(false);
   const giveaway = config?.giveaway;
+  const openForEntry = !!giveaway && !config.unavailable;
   const displayPrize = (i) =>
     i === 1 && giveaway ? giveaway.model : prizes[i];
 
@@ -78,10 +81,6 @@ export default function Home() {
           ? { ...current, status, game }
           : current,
       );
-    }
-    if (!config.live) {
-      setTimeout(() => update("accepted"), 6000);
-      return;
     }
     try {
       const post = async (body) => {
@@ -176,44 +175,37 @@ export default function Home() {
   }
   async function start() {
     retry.current = null;
-    if (busy || drawing || !config) return;
+    if (busy || drawing || !openForEntry) return;
     wheel.current.scrollIntoView({
       block: "center",
       behavior: reduce ? "instant" : "smooth",
     });
     let n;
-    if (giveaway) {
-      setDrawing(true);
-      try {
-        const r = await fetch("/api/claims", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "spin" }),
-          signal: AbortSignal.timeout(9000),
-        });
-        if (!r.ok) throw Error();
-        const draw = await r.json();
-        if (draw.error) {
-          open(
-            draw.error === "soldOut" ? "All prizes reserved" : "Spin on hold",
-          );
-          return;
-        }
-        token.current = draw.token;
-        n = draw.index;
-      } catch {
-        open("Giveaway unavailable");
+    setDrawing(true);
+    try {
+      const r = await fetch("/api/claims", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "spin" }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (!r.ok) throw Error();
+      const draw = await r.json();
+      if (draw.error) {
+        open(draw.error === "soldOut" ? "All prizes reserved" : "Spin on hold");
         return;
-      } finally {
-        setDrawing(false);
       }
-    } else
-      do {
-        n = crypto.getRandomValues(new Uint8Array(1))[0];
-      } while (n === 255);
-    win(n % 5);
+      token.current = draw.token;
+      n = draw.index;
+    } catch {
+      open("Giveaway unavailable");
+      return;
+    } finally {
+      setDrawing(false);
+    }
+    win(n);
     spin(true);
-    rotate((Math.ceil(angle / 360) + 5) * 360 - (n % 5) * 72);
+    rotate((Math.ceil(angle / 360) + 5) * 360 - n * 72);
   }
   function finish() {
     if (!busy) return;
@@ -259,7 +251,11 @@ export default function Home() {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 font-semibold text-sm">
             <Gift size={17} className="text-yellow-300" />
-            {giveaway ? "Prize giveaway" : "Prize wheel demo"}
+            {!config
+              ? "Checking availability…"
+              : openForEntry
+                ? "Prize giveaway"
+                : "Entries closed"}
           </div>
           <h1>
             Spin to
@@ -267,13 +263,16 @@ export default function Home() {
             <em>win.</em>
           </h1>
           <p className="text-purple-100 text-2xl mb-8">
-            {giveaway ? "Five prizes. 50 of each." : "Five prizes. One spin."}
+            {openForEntry
+              ? "Five prizes. 50 of each."
+              : "Explore the prize lineup."}
           </p>
           <button
             className="gold"
-            disabled={busy || drawing || !config || config.unavailable}
+            disabled={busy || drawing || !config}
             onClick={() => {
-              if (result) open("Choose your country");
+              if (!openForEntry) open("Prize lineup");
+              else if (result) open("Choose your country");
               else {
                 wheel.current.scrollIntoView({
                   behavior: reduce ? "instant" : "smooth",
@@ -283,8 +282,14 @@ export default function Home() {
               }
             }}
           >
-            {result ? "Claim your prize" : busy ? "Spinning…" : "Go to wheel"}{" "}
-            <ArrowDown />
+            {!openForEntry
+              ? "View prizes"
+              : result
+                ? "Claim your prize"
+                : busy
+                  ? "Spinning…"
+                  : "Go to wheel"}{" "}
+            {openForEntry ? <ArrowDown /> : <ChevronRight />}
           </button>
         </div>
         <div className="wheel">
@@ -334,10 +339,24 @@ export default function Home() {
           <button
             className="hub"
             ref={wheel}
-            disabled={busy || drawing || !config || config.unavailable}
-            onClick={() => (result ? open("Choose your country") : start())}
+            disabled={busy || drawing || !config}
+            onClick={() =>
+              !openForEntry
+                ? open("Prize lineup")
+                : result
+                  ? open("Choose your country")
+                  : start()
+            }
           >
-            {result ? "Claim" : "SPIN"}
+            {!openForEntry ? (
+              <Gift aria-label="View prizes" />
+            ) : result ? (
+              "Claim"
+            ) : drawing ? (
+              "…"
+            ) : (
+              "SPIN"
+            )}
           </button>
         </div>
       </section>
@@ -350,23 +369,10 @@ export default function Home() {
                 {displayPrize(winner)} →
               </strong>
             </button>
-            {!giveaway && (
-              <button
-                className="flex gap-1 items-center"
-                onClick={() => {
-                  setClaim(null);
-                  start();
-                }}
-              >
-                <RotateCcw size={16} /> Spin again
-              </button>
-            )}
           </div>
-        ) : config?.unavailable ? (
-          "Temporarily unavailable"
-        ) : giveaway ? null : (
-          "Demo only · No real prizes or payments"
-        )}
+        ) : config && !openForEntry ? (
+          "Entries are closed. Please check back later."
+        ) : null}
         {giveaway && (
           <div className="text-sm mt-2">
             Free entry · {giveaway.organizer} delivers after verification and
@@ -390,7 +396,6 @@ export default function Home() {
           initialCountry={step === "Claim your prize" ? country?.id : undefined}
           choose={pick}
           prize={prizes[winner]}
-          live={config.live}
           giveaway={giveaway}
           displayPrize={displayPrize(winner)}
           submit={submit}
@@ -415,8 +420,8 @@ export default function Home() {
       >
         <motion.div
           key={step}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          initial={reduce ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
         >
           {step !== "Review" && (
             <>
@@ -472,17 +477,48 @@ export default function Home() {
             </div>
           )}
           {step === "How it works" && !giveaway && (
-            <div className="space-y-4">
-              <p>
-                1. Spin the wheel. When it stops, select Claim and choose your
-                country or region. Only listed locations are eligible.
+            <p>
+              Entries are closed. You can browse the prizes without sharing any
+              personal details.
+            </p>
+          )}
+          {step === "Prize lineup" && (
+            <div className="text-center">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  aria-label="Previous prize"
+                  className="browse-arrow"
+                  onClick={() =>
+                    feature((featured + prizes.length - 1) % prizes.length)
+                  }
+                >
+                  <ChevronLeft />
+                </button>
+                <motion.div
+                  key={featured}
+                  className="prize-view"
+                  initial={reduce ? false : { opacity: 0, scale: 0.9, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <Product i={featured} image={config?.images?.[featured]} />
+                </motion.div>
+                <button
+                  aria-label="Next prize"
+                  className="browse-arrow"
+                  onClick={() => feature((featured + 1) % prizes.length)}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+              <p aria-live="polite" className="my-4 font-semibold text-xl">
+                {displayPrize(featured)}{" "}
+                <span className="block text-sm font-normal text-slate-600">
+                  {featured + 1} of {prizes.length}
+                </span>
               </p>
-              <p>
-                2. Enter fictional delivery details and any game preferences.
-              </p>
-              <p>
-                3. Wait up to 45 seconds for a decision. This is a demo with no
-                real prizes.
+              <p className="text-sm">
+                Product images are illustrative. Entries are closed.
               </p>
             </div>
           )}
@@ -496,7 +532,6 @@ export default function Home() {
           {step === "Review" && claim && (
             <Status
               claim={claim}
-              giveaway={giveaway}
               continuing
               finish={() => {
                 dialog.current.close();

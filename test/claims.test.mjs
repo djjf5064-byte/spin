@@ -47,6 +47,11 @@ test("postal formats and flag order", () => {
 test("private Telegram review with mock transports", async (t) => {
   Object.assign(process.env, {
     VERCEL: "1",
+    SPINLY_FULFILLMENT: "manual",
+    SPINLY_ORGANIZER: "Example",
+    SPINLY_SUPPORT_EMAIL: "help@example.com",
+    SPINLY_RULES_URL: "https://example.com/rules",
+    SPINLY_FOLD_MODEL: "Test phone",
     SPINLY_REVIEW: "telegram",
     TELEGRAM_WEBHOOK_SECRET: "z".repeat(32),
     TELEGRAM_ADMIN_ID: "123",
@@ -69,6 +74,11 @@ test("private Telegram review with mock transports", async (t) => {
       });
     if (op === "DEL") payload.slice(1).forEach((k) => cache.delete(k));
     if (op === "SET") cache.set(k, v);
+    if (op === "EVAL" && v === 4) {
+      cache.set(rest[0], rest.at(-1));
+      cache.set(rest[3], rest[8]);
+      return Response.json({ result: 1 });
+    }
     if (op === "EVAL" && rest.length === 3) {
       if (cache.get(rest[0]) !== rest[1]) return Response.json({ result: 0 });
       cache.set(rest[0], rest[2]);
@@ -89,11 +99,13 @@ test("private Telegram review with mock transports", async (t) => {
     });
   }
   const body = {
+    token: crypto.randomUUID(),
     ticket: "01020304-FE01",
     country: "fr",
     prize: "PS5 Pro",
     games: ["Example racing"],
     data: {
+      rules: "on",
       consent: "on",
       "Full name": "Alex Demo",
       City: "Paris",
@@ -103,10 +115,16 @@ test("private Telegram review with mock transports", async (t) => {
       Notes: "Example note",
     },
   };
-  // A traveler can select their home country regardless of the network location.
-  assert.deepEqual(
-    await GET(request({}, "US")).json(),
-    await GET(request({}, "FR")).json(),
+  const closed = async () => (await (await GET()).json()).unavailable;
+  assert.equal(await closed(), true);
+  assert.equal((await POST(request({ action: "spin" }))).status, 503);
+  process.env.SPINLY_FULFILLMENT = "off";
+  assert.equal((await POST(request(body))).status, 503);
+  process.env.SPINLY_FULFILLMENT = "manual";
+  assert.equal(
+    (await POST(request({ ...body, data: { ...body.data, rules: "" } })))
+      .status,
+    400,
   );
   for (const country of ["us", "ca", "it", "", null, undefined]) {
     assert.equal((await POST(request({ ...body, country }, "FR"))).status, 400);
@@ -202,6 +220,10 @@ test("private Telegram review with mock transports", async (t) => {
   await command("/post https://example.com/invalid");
   assert.equal(cache.has("social:post"), false);
   await command("/post https://www.instagram.com/p/demo/");
+  assert.equal(await closed(), false);
+  process.env.TELEGRAM_BOT_TOKEN = "changed";
+  assert.equal(await closed(), true);
+  process.env.TELEGRAM_BOT_TOKEN = "test";
   const claim = async (ticket, retryGame) =>
     (await (await POST(request({ ...body, ticket, retryGame }))).json()).key;
   let game = await claim("01020304-FE02");
@@ -345,6 +367,7 @@ test("private Telegram review with mock transports", async (t) => {
     score = result.score;
   }
   assert.equal(score, 100);
+  assert.equal(cache.get("deliveries"), "01020304-FE03");
   assert.equal(
     (await POST(request({ game, action: "submit", round }))).status,
     409,

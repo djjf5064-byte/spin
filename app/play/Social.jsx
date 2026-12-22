@@ -2,25 +2,13 @@ import { platformNames, handleFor } from "../socialHandles";
 import { useState } from "react";
 import { ArrowUpRight, UserPlus, Repeat2, AtSign } from "lucide-react";
 
-const sample = {
-  username: "@Spinly",
-  platform: "instagram",
-  title: "Get your first 10%",
-  intro: "Complete all three tasks, then confirm below.",
-  rule1: "Subscribe to our page",
-  rule2: "Repost our latest post",
-  rule3: "Tag a friend on the post",
-  button: "Submit for review",
-};
-
-export function Social({ settings = sample, confirm, disabled, status }) {
+export function Social({ settings, confirm, disabled, status }) {
   const [tasks, check] = useState([false, false, false]);
   const [username, setUsername] = useState("");
   const handle = handleFor(settings.platform, username);
   const platform = platformNames[settings.platform] || "social";
 
-  const demo = settings === sample;
-  const ready = demo || !!(settings.page && settings.post);
+  const ready = !!(settings.page && settings.post);
   return (
     <form
       hidden={status === "pending"}
@@ -82,9 +70,8 @@ export function Social({ settings = sample, confirm, disabled, status }) {
         />
       </label>
       <p id="social-help" className="text-sm text-slate-600">
-        {demo
-          ? "Use a fictional username. This demo simulates review."
-          : "The organizer will receive your public username and ticket to check the three tasks. Never enter a password or verification code."}
+        The organizer will receive your public username and ticket to check the
+        three tasks. Never enter a password or verification code.
       </p>
       {username && !handle && (
         <p role="alert" className="text-sm text-red-700">

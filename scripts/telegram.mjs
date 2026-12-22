@@ -71,16 +71,27 @@ async function main() {
   const config = await (
     await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) })
   ).json();
-  if (config.live !== true || config.unavailable !== false)
+  if (config.live !== true)
     stop(
       "Configure Telegram and Redis in Vercel, then redeploy before connecting.",
     );
+  const admin = process.env.TELEGRAM_ADMIN_ID;
+  if (!/^\d+$/.test(admin || "")) stop("Set your numeric TELEGRAM_ADMIN_ID.");
+  const chat = await api("getChat", { chat_id: admin });
+  if (chat.type !== "private" || String(chat.id) !== admin)
+    stop("Start the bot from your private admin chat.");
   await api("setWebhook", {
     url,
     secret_token: secret,
     allowed_updates: ["message", "callback_query"],
   });
-  if ((await api("getWebhookInfo")).url !== url)
+  const info = await api("getWebhookInfo");
+  if (
+    info.url !== url ||
+    !["message", "callback_query"].every((type) =>
+      info.allowed_updates?.includes(type),
+    )
+  )
     stop("Webhook registration could not be verified.");
   console.log(
     "Webhook registered. Send /panel in your private admin chat to test delivery.",

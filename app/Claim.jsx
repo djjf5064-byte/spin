@@ -63,8 +63,6 @@ export function ClaimSteps({
   prize,
   onExit,
   submit,
-  live = false,
-  showSample = false,
   giveaway,
   displayPrize,
 }) {
@@ -214,9 +212,8 @@ export function ClaimSteps({
         <p className="rounded-xl bg-purple-50 p-3 mb-3">
           <b>{displayPrize || prize}</b>
           <br />
-          {giveaway
-            ? "After approval, complete the social tasks and reach 100% in the word game within two hours for delivery. No fees."
-            : "Demo only · Use fictional delivery details."}
+          After approval, complete the social tasks and reach 100% in the word
+          game within two hours for delivery. No fees.
         </p>
         {prize !== "$500 Gift Card" && (
           <label>
@@ -294,12 +291,6 @@ export function ClaimSteps({
             placeholder="Game preferences or delivery notes"
           />
         </label>
-        {showSample && (
-          <p className="my-3 text-sm">
-            Demo keyword <b>{country.word}</b> · Number <b>{country.number}</b>{" "}
-            · No SMS required
-          </p>
-        )}
         <button className="primary">Continue</button>
       </form>
       {step === 3 && (
@@ -336,16 +327,11 @@ export function ClaimSteps({
               </span>
             </label>
           )}
-          {live ? (
-            <label className="flex gap-3">
-              <input required type="checkbox" name="consent" />
-              {giveaway
-                ? "I agree to send these details to the organizer’s private Telegram chat for eligibility review and delivery."
-                : "I agree to share these details with the organizer through a third-party messaging service for review."}
-            </label>
-          ) : (
-            <p className="text-sm">Local preview only. Nothing is sent.</p>
-          )}
+          <label className="flex gap-3">
+            <input required type="checkbox" name="consent" />I agree to send
+            these details to the organizer’s private Telegram chat for
+            eligibility review and delivery.
+          </label>
           <button className="primary">Review my details</button>
           <button
             className="w-full min-h-11 text-purple-800"
@@ -398,9 +384,7 @@ export function ClaimSteps({
             )}
           </dl>
           <p className="text-sm">
-            {live
-              ? "Your request will go to the organizer for review."
-              : "Local preview only. Nothing is sent."}
+            Your request will go to the organizer for review.
           </p>
           <button className="primary" onClick={sendRequest}>
             Request approval
@@ -425,7 +409,7 @@ const states = {
   ],
   accepted: [
     "Request accepted",
-    "Your demo request was approved.",
+    "Your delivery request was approved. Complete both steps to qualify.",
     CheckCircle,
   ],
   unavailable: [
@@ -454,7 +438,7 @@ const states = {
     XCircle,
   ],
 };
-export function Status({ claim, finish, continuing, giveaway }) {
+export function Status({ claim, finish, continuing }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 200);
@@ -484,11 +468,7 @@ export function Status({ claim, finish, continuing, giveaway }) {
         }
       />
       <h2>{title}</h2>
-      <p>
-        {giveaway && status === "accepted"
-          ? "Your delivery request was approved. Complete both steps to qualify."
-          : subtitle}
-      </p>
+      <p>{subtitle}</p>
       <p className="my-4 text-sm break-all">Ticket #{claim.ticket}</p>
       {continuing && ["declined", "limited"].includes(status) ? (
         <p>Returning to your delivery form…</p>

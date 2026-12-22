@@ -27,11 +27,9 @@ const entries = [
   ["nl", "Netherlands", "1012 AB", /^[1-9]\d{3} [A-Z]{2}$/],
   ["at", "Austria", "1010", four],
 ];
-export default entries.map(([id, name, example, pattern], i) => ({
+export default entries.map(([id, name, example, pattern]) => ({
   id,
   name,
   example,
   pattern,
-  word: "DEMO" + (i + 1),
-  number: "000" + String(i + 1).padStart(2, "0"),
 }));
