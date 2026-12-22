@@ -175,11 +175,17 @@ export default function Home() {
   }
   async function start() {
     retry.current = null;
-    if (busy || drawing || !openForEntry) return;
+    if (busy || drawing || !config) return;
     wheel.current.scrollIntoView({
       block: "center",
       behavior: reduce ? "instant" : "smooth",
     });
+    if (!openForEntry) {
+      // Browse in wheel order without requesting a draw or issuing a claim.
+      spin(true);
+      rotate(angle + 288);
+      return;
+    }
     let n;
     setDrawing(true);
     try {
@@ -210,13 +216,18 @@ export default function Home() {
   function finish() {
     if (!busy) return;
     spin(false);
+    if (!openForEntry) {
+      feature((angle / 288) % prizes.length);
+      return;
+    }
     if (!reduce)
       confetti({ particleCount: 100, spread: 100, origin: { y: 0.65 } });
   }
 
-  const result = winner !== null && !busy;
+  const result = openForEntry && winner !== null && !busy;
+  const duration = reduce ? 0.1 : openForEntry ? 4.6 : 1.4;
   return (
-    <main>
+    <main className="overflow-x-clip">
       <div
         aria-hidden
         className="absolute inset-0 overflow-hidden pointer-events-none"
@@ -260,18 +271,18 @@ export default function Home() {
           <h1>
             Spin to
             <br />
-            <em>win.</em>
+            <em>{openForEntry ? "win." : "explore."}</em>
           </h1>
           <p className="text-purple-100 text-2xl mb-8">
             {openForEntry
               ? "Five prizes. 50 of each."
-              : "Explore the prize lineup."}
+              : "Browse prizes. Entries are closed."}
           </p>
           <button
             className="gold"
             disabled={busy || drawing || !config}
             onClick={() => {
-              if (!openForEntry) open("Prize lineup");
+              if (!openForEntry) start();
               else if (result) open("Choose your country");
               else {
                 wheel.current.scrollIntoView({
@@ -283,22 +294,24 @@ export default function Home() {
             }}
           >
             {!openForEntry
-              ? "View prizes"
+              ? busy
+                ? "Spinning…"
+                : "Spin the wheel"
               : result
                 ? "Claim your prize"
                 : busy
                   ? "Spinning…"
                   : "Go to wheel"}{" "}
-            {openForEntry ? <ArrowDown /> : <ChevronRight />}
+            <ArrowDown />
           </button>
         </div>
         <div className="wheel">
           <div className="pointer" />
           <motion.div
-            className="disk"
+            className="disk pointer-events-none"
             animate={{ rotate: angle }}
             transition={{
-              duration: reduce ? 0.1 : 4.6,
+              duration,
               ease: [0.15, 0.65, 0.13, 1],
             }}
             onAnimationComplete={finish}
@@ -325,7 +338,7 @@ export default function Home() {
                   <motion.div
                     animate={{ rotate: -angle }}
                     transition={{
-                      duration: reduce ? 0.1 : 4.6,
+                      duration,
                       ease: [0.15, 0.65, 0.13, 1],
                     }}
                   >
@@ -340,23 +353,9 @@ export default function Home() {
             className="hub"
             ref={wheel}
             disabled={busy || drawing || !config}
-            onClick={() =>
-              !openForEntry
-                ? open("Prize lineup")
-                : result
-                  ? open("Choose your country")
-                  : start()
-            }
+            onClick={() => (result ? open("Choose your country") : start())}
           >
-            {!openForEntry ? (
-              <Gift aria-label="View prizes" />
-            ) : result ? (
-              "Claim"
-            ) : drawing ? (
-              "…"
-            ) : (
-              "SPIN"
-            )}
+            {result ? "Claim" : drawing ? "…" : "SPIN"}
           </button>
         </div>
       </section>
@@ -371,7 +370,17 @@ export default function Home() {
             </button>
           </div>
         ) : config && !openForEntry ? (
-          "Entries are closed. Please check back later."
+          <button
+            className="inline-flex items-center gap-2 min-h-11"
+            disabled={busy}
+            onClick={() => open("Prize lineup")}
+          >
+            View prizes{" "}
+            <strong className="text-yellow-300">
+              {displayPrize(featured)}
+            </strong>
+            <ChevronRight size={18} />
+          </button>
         ) : null}
         {giveaway && (
           <div className="text-sm mt-2">
@@ -478,8 +487,8 @@ export default function Home() {
           )}
           {step === "How it works" && !giveaway && (
             <p>
-              Entries are closed. You can browse the prizes without sharing any
-              personal details.
+              Entries are closed. You can spin to browse the prizes without
+              sharing any personal details.
             </p>
           )}
           {step === "Prize lineup" && (
