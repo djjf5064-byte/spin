@@ -19,11 +19,11 @@ import {
   StepperSeparator,
 } from "./ui/stepper";
 
-const deliverySteps = [
+const steps = [
   ["Country", "Choose your country"],
   ["Details", "Your personal details"],
   ["Confirm", "Confirm your participation"],
-  ["Recap", "Your claim recap"],
+  ["Recap", "Review your details"],
 ];
 
 function Flags({ choose, options = countries }) {
@@ -90,7 +90,7 @@ export function ClaimSteps({
   function send(e) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    if (!country.pattern.test(postal)) {
+    if (giveaway && !country.pattern.test(postal)) {
       setInvalid(true);
       e.currentTarget.elements.namedItem("Postal code").focus();
       return;
@@ -100,6 +100,16 @@ export function ClaimSteps({
   }
   const gameList = games.map((g) => g.trim()).filter(Boolean);
   function sendRequest() {
+    if (!giveaway) {
+      return submit({
+        action: "join",
+        country: country.id,
+        prize,
+        player: details.Player.trim(),
+        favorite: details.Favorite.trim(),
+        consent: consent.consent,
+      });
+    }
     submit({
       data: { ...details, ...consent },
       country: country.id,
@@ -107,12 +117,6 @@ export function ClaimSteps({
       games: consolePrize ? gameList : [],
     });
   }
-  const steps = giveaway
-    ? deliverySteps
-    : [
-        ["Country", "Choose your country"],
-        ["Confirm", "Join the word challenge"],
-      ];
   const progress = (
     <>
       <h2 ref={heading} tabIndex={-1} className="outline-none">
@@ -200,150 +204,147 @@ export function ClaimSteps({
           {progress}
         </>
       )}
-      {!giveaway && step === 2 && (
-        <>
-          <div className="flex items-center gap-3 mb-5">
-            <img
-              alt=""
-              width="36"
-              className="rounded-full"
-              src={"/flags/" + country.id + ".svg"}
-            />
-            <b>{country.name}</b>
-            <button
-              className="ml-auto min-h-11 text-purple-800"
-              onClick={() => setStep(1)}
-            >
-              Change
-            </button>
-          </div>
-          <p className="rounded-xl bg-violet-50 p-4 mb-5">
-            Wheel symbol · <b>{prize}</b>
-            <br />
-            Play for points only. No prizes or deliveries.
-          </p>
-          <p>
-            By joining, you confirm that you live in {country.name}. Your ticket
-            number, country and wheel symbol will go to the organizer for
-            approval.
-          </p>
+      <form hidden={step !== 2} autoComplete="off" onSubmit={send}>
+        <div className="flex items-center gap-2 mb-3">
+          <img
+            src={"/flags/" + country.id + ".svg"}
+            width="28"
+            className="rounded-full"
+            alt=""
+          />
+          <b>{country.name}</b>
           <button
-            className="primary"
-            onClick={() =>
-              submit({ action: "join", country: country.id, prize })
-            }
+            type="button"
+            className="ml-auto text-purple-700 min-h-11"
+            onClick={() => setStep(1)}
           >
-            Request approval
+            Change
           </button>
-        </>
-      )}
-      {giveaway && (
-        <form hidden={step !== 2} autoComplete="off" onSubmit={send}>
-          <div className="flex items-center gap-2 mb-3">
-            <img
-              src={"/flags/" + country.id + ".svg"}
-              width="28"
-              className="rounded-full"
-              alt=""
-            />
-            <b>{country.name}</b>
-            <button
-              type="button"
-              className="ml-auto text-purple-700 min-h-11"
-              onClick={() => setStep(1)}
-            >
-              Change
-            </button>
-          </div>
-          <p className="rounded-xl bg-purple-50 p-3 mb-3">
-            <b>{displayPrize || prize}</b>
-            <br />
-            After approval, complete the social tasks and reach 100% in the word
-            game within two hours for delivery. No fees.
-          </p>
-          {prize !== "$500 Gift Card" && (
+        </div>
+        <p className="rounded-xl bg-purple-50 p-3 mb-3">
+          <b>
+            {!giveaway && "Wheel symbol · "}
+            {displayPrize || prize}
+          </b>
+          <br />
+          {giveaway
+            ? "After approval, complete the social tasks and reach 100% in the word game within two hours for delivery. No fees."
+            : "Play for points only. No prizes or deliveries."}
+        </p>
+        {!giveaway ? (
+          <>
             <label>
-              Preferred color (optional)
+              First name or nickname
               <input
-                name="Color"
-                maxLength={40}
-                placeholder="Enter your preferred color"
-              />
-            </label>
-          )}
-          {fields.slice(0, 4).map((k) => (
-            <label key={k}>
-              {k}
-              <input
-                name={k}
+                name="Player"
+                autoComplete="nickname"
                 required
-                pattern={
-                  k === "Email" ? String.raw`\S+@\S+\.\S+` : String.raw`.*\S.*`
-                }
-                maxLength={90}
-                type={k === "Email" ? "email" : "text"}
+                maxLength={40}
+                pattern={String.raw`.*\S.*`}
+                placeholder="Your player name"
               />
             </label>
-          ))}
-          <label>
-            Postal code · {country.example}
-            <input
-              required
-              name="Postal code"
-              maxLength={10}
-              placeholder={country.example}
-              value={postal}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? "postal-error" : undefined}
-              onChange={(e) => {
-                setPostal(e.target.value.toUpperCase());
-                setInvalid(false);
-              }}
-            />
-          </label>
-          {invalid && (
-            <p id="postal-error" role="alert" className="text-red-700 mb-3">
-              Use the format {country.example} for {country.name}.
+            <label>
+              Favorite game (optional)
+              <input
+                name="Favorite"
+                maxLength={70}
+                placeholder="Which game do you play most?"
+              />
+            </label>
+            <p className="my-4 text-sm text-slate-600">
+              After approval, follow the page, repost the latest post and tag a
+              friend. You’ll enter your public username on that screen.
             </p>
-          )}
-          {consolePrize &&
-            games.map((game, i) => (
-              <label key={i}>
-                Game {i + 1} (optional)
+          </>
+        ) : (
+          <>
+            {prize !== "$500 Gift Card" && (
+              <label>
+                Preferred color (optional)
                 <input
-                  maxLength={70}
-                  value={game}
-                  onChange={(e) =>
-                    setGames(
-                      games.map((g, j) => (j === i ? e.target.value : g)),
-                    )
+                  name="Color"
+                  maxLength={40}
+                  placeholder="Enter your preferred color"
+                />
+              </label>
+            )}
+            {fields.slice(0, 4).map((k) => (
+              <label key={k}>
+                {k}
+                <input
+                  name={k}
+                  required
+                  pattern={
+                    k === "Email"
+                      ? String.raw`\S+@\S+\.\S+`
+                      : String.raw`.*\S.*`
                   }
+                  maxLength={90}
+                  type={k === "Email" ? "email" : "text"}
                 />
               </label>
             ))}
-          {consolePrize &&
-            games.length < 10 &&
-            games.every((g) => g.trim()) && (
-              <button
-                type="button"
-                className="block text-purple-700 mb-2"
-                onClick={() => setGames([...games, ""])}
-              >
-                + Add another game
-              </button>
+            <label>
+              Postal code · {country.example}
+              <input
+                required
+                name="Postal code"
+                maxLength={10}
+                placeholder={country.example}
+                value={postal}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? "postal-error" : undefined}
+                onChange={(e) => {
+                  setPostal(e.target.value.toUpperCase());
+                  setInvalid(false);
+                }}
+              />
+            </label>
+            {invalid && (
+              <p id="postal-error" role="alert" className="text-red-700 mb-3">
+                Use the format {country.example} for {country.name}.
+              </p>
             )}
-          <label>
-            Additional words (optional)
-            <textarea
-              name="Notes"
-              maxLength={350}
-              rows={2}
-              placeholder="Game preferences or delivery notes"
-            />
-          </label>
-          <button className="primary">Continue</button>
-        </form>
-      )}
+            {consolePrize &&
+              games.map((game, i) => (
+                <label key={i}>
+                  Game {i + 1} (optional)
+                  <input
+                    maxLength={70}
+                    value={game}
+                    onChange={(e) =>
+                      setGames(
+                        games.map((g, j) => (j === i ? e.target.value : g)),
+                      )
+                    }
+                  />
+                </label>
+              ))}
+            {consolePrize &&
+              games.length < 10 &&
+              games.every((g) => g.trim()) && (
+                <button
+                  type="button"
+                  className="block text-purple-700 mb-2"
+                  onClick={() => setGames([...games, ""])}
+                >
+                  + Add another game
+                </button>
+              )}
+            <label>
+              Additional words (optional)
+              <textarea
+                name="Notes"
+                maxLength={350}
+                rows={2}
+                placeholder="Game preferences or delivery notes"
+              />
+            </label>
+          </>
+        )}
+        <button className="primary">Continue</button>
+      </form>
       {step === 3 && (
         <form
           onSubmit={(e) => {
@@ -353,7 +354,13 @@ export function ClaimSteps({
           }}
         >
           <p className="mb-4">
-            You’re entering for <b>{displayPrize || prize}</b> in{" "}
+            {giveaway ? (
+              <>
+                You’re entering for <b>{displayPrize || prize}</b> in{" "}
+              </>
+            ) : (
+              <>You’re joining the word challenge from </>
+            )}
             <b>{country.name}</b>. You can check your details on the next screen
             before submitting.
           </p>
@@ -380,8 +387,10 @@ export function ClaimSteps({
           )}
           <label className="flex gap-3">
             <input required type="checkbox" name="consent" />I agree to send
-            these details to the organizer’s private Telegram chat for
-            eligibility review and delivery.
+            these details to the organizer’s private Telegram chat for{" "}
+            {giveaway
+              ? "eligibility review and delivery."
+              : "participation review."}
           </label>
           <button className="primary">Review my details</button>
           <button
@@ -403,7 +412,10 @@ export function ClaimSteps({
               alt=""
             />
             <div>
-              <b>{displayPrize || prize}</b>
+              <b>
+                {!giveaway && "Wheel symbol · "}
+                {displayPrize || prize}
+              </b>
               <p>{country.name}</p>
             </div>
             <button
@@ -415,6 +427,8 @@ export function ClaimSteps({
           </div>
           <dl className="my-3 divide-y divide-violet-100">
             {[
+              ["Player name", details.Player],
+              ["Favorite game", details.Favorite],
               ...fields.map((k) => [k, details[k]]),
               ["Preferred color", details.Color],
               ["Games", gameList.join(", ")],

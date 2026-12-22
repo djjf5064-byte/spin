@@ -2,7 +2,7 @@
 
 Use Node 24, run `npm ci` and `npm run dev`. Run `node --test test/claims.test.mjs` for postal rules and simulated bot calls. Build with `npm run build` and serve with `npm start`.
 
-After a successful private /panel exchange, a deployment with SPINLY_FULFILLMENT unset or off offers a points-only challenge. No address is collected and no stock or dispatch records are created. If the social page and post are both configured at entry, the social checklist unlocks the first 10%. Otherwise approved players begin with words at 0%. Manual fulfillment retains the separate giveaway flow below.
+After a successful private /panel exchange, a deployment with SPINLY_FULFILLMENT unset or off offers a points-only challenge. No address is collected and no stock or dispatch records are created. New players enter a first name or nickname and an optional favorite game, review the details and consent to sending them to the private admin chat. The social checklist unlocks the first 10% after manual approval. If the links are missing, the checklist waits for the organizer to set /page and /post. Existing word rounds continue. Manual fulfillment retains the separate giveaway flow below.
 
 ## Private setup for spinly-spin.vercel.app
 

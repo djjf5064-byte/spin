@@ -6,7 +6,7 @@ export function Social({ settings, confirm, disabled, status }) {
   const [tasks, check] = useState([false, false, false]);
   const [username, setUsername] = useState("");
   const handle = handleFor(settings.platform, username);
-  const platform = platformNames[settings.platform] || "social";
+  const platform = platformNames[settings.platform] || "Instagram";
 
   const ready = !!(settings.page && settings.post);
   return (

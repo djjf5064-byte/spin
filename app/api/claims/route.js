@@ -161,10 +161,22 @@ export async function POST(req) {
       if (
         !country ||
         !prizes.includes(body.prize) ||
+        !valid(body.player, 40) ||
+        (body.favorite !== "" && !valid(body.favorite, 70)) ||
+        body.consent !== "on" ||
         typeof body.ticket !== "string" ||
         !/^[A-F0-9]{8}-[A-F0-9]{4}$/.test(body.ticket) ||
         Object.keys(body).some(
-          (k) => !["action", "ticket", "country", "prize"].includes(k),
+          (k) =>
+            ![
+              "action",
+              "ticket",
+              "country",
+              "prize",
+              "player",
+              "favorite",
+              "consent",
+            ].includes(k),
         )
       )
         return fail();
@@ -173,7 +185,6 @@ export async function POST(req) {
         return fail(429);
       if (!(await redis("SET", "ticket:" + body.ticket, 1, "NX", "EX", 86400)))
         return fail(409);
-      const social = await socialSettings(redis);
       const key = randomUUID();
       const state = {
         freePlay: true,
@@ -181,7 +192,6 @@ export async function POST(req) {
         country: country.id,
         round: 0,
         score: 0,
-        wordsOnly: !(social.page && social.post),
       };
       await redis("SET", "game:" + key, JSON.stringify(state), "EX", 7200);
       await redis("SET", "review:" + key, "pending", "EX", 45);
@@ -189,7 +199,9 @@ export async function POST(req) {
         key,
         [
           "Word challenge · #" + body.ticket,
+          "Player: " + body.player.trim(),
           country.name + " · " + body.prize,
+          ...(body.favorite ? ["Favorite game: " + body.favorite.trim()] : []),
           "Game only · No delivery",
         ].join("\n"),
       );

@@ -377,6 +377,9 @@ test("private Telegram review with mock transports", async (t) => {
   cache.delete("social:post");
   const join = {
     action: "join",
+    player: "Alex",
+    favorite: "Racing",
+    consent: "on",
     ticket: "01020304-FE04",
     country: "fr",
     prize: "PS5 Pro",
@@ -385,16 +388,48 @@ test("private Telegram review with mock transports", async (t) => {
   assert.equal((await POST(request({ ...join, data: body.data }))).status, 400);
   assert.equal((await POST(request({ ...join, country: "us" }))).status, 400);
   assert.equal((await POST(request({ action: "spin" }))).status, 503);
+  for (const change of [
+    { consent: "" },
+    { player: " " },
+    { favorite: "invalid\nextra" },
+  ]) {
+    assert.equal((await POST(request({ ...join, ...change }))).status, 400);
+  }
   game = (await (await POST(request(join))).json()).key;
+  assert.match(messages.at(-1).text, /Player: Alex/);
+  assert.match(messages.at(-1).text, /Favorite game: Racing/);
+  assert.ok(!cache.get("game:" + game).includes("Alex"));
   assert.ok(game);
   assert.equal((await POST(request({ game, action: "status" }))).status, 403);
   await decide(123, 0);
+  const waiting = await play();
+  assert.equal(waiting.social.post, "");
+  assert.equal(waiting.score, 0);
+  assert.equal(
+    (
+      await POST(
+        request({ game, action: "submit", round: 0, answer: "GARDEN" }),
+      )
+    ).status,
+    409,
+  );
+  await command("/post https://www.instagram.com/p/newpost/");
+  const checklist = await play();
+  assert.equal(checklist.social.platform, "instagram");
+  await play("social", {
+    username: "alex",
+    tasks: [true, true, true],
+    version: checklist.social.version,
+  });
+  assert.equal((await play()).status, "pending");
+  await decide(123, 0);
+  assert.equal((await play()).score, 10);
   assert.equal((await play()).word, "GARDEN");
   await submit(0, "GARDEN");
   await decide(123, 1);
   assert.equal((await play()).status, "retry");
   round = 0;
-  score = 0;
+  score = 10;
   while (score < 100) {
     assert.equal((await submit(round, "GARDEN")).status, "pending");
     await decide(123, 0);
