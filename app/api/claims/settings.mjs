@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 const checks = {
   VERCEL: Boolean,
   SPINLY_REVIEW: (value) => value === "telegram",
@@ -19,4 +20,19 @@ export function reviewSettings(source) {
       issues.push(key + (value ? " (invalid format)" : " (missing)"));
   }
   return { values, issues };
+}
+
+export function reviewKey(env) {
+  return (
+    "panel-ready:" +
+    createHash("sha256")
+      .update(
+        JSON.stringify([
+          env.TELEGRAM_BOT_TOKEN,
+          env.TELEGRAM_ADMIN_ID,
+          env.TELEGRAM_WEBHOOK_SECRET,
+        ]),
+      )
+      .digest("hex")
+  );
 }

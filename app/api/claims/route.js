@@ -1,4 +1,4 @@
-import { reviewSettings } from "./settings.mjs";
+import { reviewSettings, reviewKey } from "./settings.mjs";
 import {
   officialImage,
   campaign,
@@ -24,18 +24,12 @@ function settings() {
 // Rotating the bot, webhook secret or admin requires a fresh check.
 function panelKey() {
   const { env } = settings();
-  return (
-    "panel-ready:" +
-    createHash("sha256")
-      .update(
-        JSON.stringify([
-          env.TELEGRAM_BOT_TOKEN,
-          env.TELEGRAM_ADMIN_ID,
-          env.TELEGRAM_WEBHOOK_SECRET,
-        ]),
-      )
-      .digest("hex")
-  );
+  return reviewKey(env);
+}
+async function gameReady() {
+  const key = panelKey();
+  const [panel, registration] = await redis("MGET", key, "game:" + key);
+  return !!(panel || registration);
 }
 async function ready() {
   const [panelSeen, social] = await Promise.all([
@@ -52,8 +46,7 @@ function gameOnly() {
 export async function GET() {
   const { live } = settings();
   const giveaway = live ? campaign(process.env) : null;
-  const freePlay =
-    live && gameOnly() && !!(await redis("GET", panelKey()).catch(() => null));
+  const freePlay = live && gameOnly() && (await gameReady().catch(() => false));
   const open = freePlay || (giveaway && (await ready().catch(() => false)));
   return reply({
     live,
@@ -175,7 +168,7 @@ export async function POST(req) {
         )
       )
         return fail();
-      if (!(await redis("GET", panelKey()))) return fail(503);
+      if (!(await gameReady())) return fail(503);
       if (!(await redis("SET", "limit:" + hash, 1, "NX", "EX", 15)))
         return fail(429);
       if (!(await redis("SET", "ticket:" + body.ticket, 1, "NX", "EX", 86400)))
