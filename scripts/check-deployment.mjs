@@ -28,9 +28,11 @@ if (
     },
   );
   // A separate marker for points-only games. Prize fulfillment still requires /panel.
+  let storageCheck = "skipped";
   let storageVerifiedAtBuild = false;
   if (check.status === 0) {
     try {
+      storageCheck = "endpoint";
       const url = new URL(values.UPSTASH_REDIS_REST_URL);
       if (
         !url.hostname.endsWith(".upstash.io") ||
@@ -42,6 +44,7 @@ if (
         throw Error();
       const key = "game:" + reviewKey(values);
       async function command(...args) {
+        storageCheck = "connection";
         const response = await fetch(url, {
           method: "POST",
           redirect: "error",
@@ -52,9 +55,22 @@ if (
           body: JSON.stringify(args),
           signal: AbortSignal.timeout(5000),
         });
-        if (!response.ok) throw Error();
-        return (await response.json()).result;
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.error) {
+          storageCheck = /readonly|read.only|noperm|permission|forbidden/i.test(
+            data.error || "",
+          )
+            ? "permissions"
+            : [401, 403].includes(response.status) ||
+                /wrongpass|unauthorized|invalid token/i.test(data.error || "")
+              ? "credentials"
+              : "service";
+          throw Error();
+        }
+        storageCheck = "response";
+        return data.result;
       }
+      if ((await command("PING")) !== "PONG") throw Error();
       storageVerifiedAtBuild =
         (await command("SET", key, "1")) === "OK" &&
         (await command("GET", key)) === "1";
@@ -69,6 +85,7 @@ if (
     JSON.stringify({
       webhookVerifiedAtBuild: check.status === 0,
       storageVerifiedAtBuild,
+      storageCheck: storageVerifiedAtBuild ? "ok" : storageCheck,
     }),
   );
 }
