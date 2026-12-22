@@ -44,12 +44,20 @@ async function ready() {
   ]);
   return !!(panelSeen && social.page && social.post);
 }
+function gameOnly() {
+  return (
+    !process.env.SPINLY_FULFILLMENT || process.env.SPINLY_FULFILLMENT === "off"
+  );
+}
 export async function GET() {
   const { live } = settings();
   const giveaway = live ? campaign(process.env) : null;
-  const open = giveaway && (await ready().catch(() => false));
+  const freePlay =
+    live && gameOnly() && !!(await redis("GET", panelKey()).catch(() => null));
+  const open = freePlay || (giveaway && (await ready().catch(() => false)));
   return reply({
     live,
+    freePlay,
     giveaway,
     images: {
       1: officialImage(process.env.SPINLY_FOLD_IMAGE),
@@ -143,8 +151,7 @@ export async function POST(req) {
       return await callback(body.callback_query);
     }
     const giveaway = campaign(process.env);
-    if (!giveaway) return fail(503);
-    if (body.game) return await play(body);
+    if (body.game) return await play(body, giveaway);
     if (body.key) {
       if (!/^[a-f0-9-]{36}$/.test(body.key)) return fail();
       return reply({
@@ -156,6 +163,46 @@ export async function POST(req) {
       req.headers.get("x-forwarded-for") ||
       "unknown";
     const hash = createHash("sha256").update(ip).digest("hex");
+    if (body.action === "join" && gameOnly()) {
+      const country = countries.find((c) => c.id === body.country);
+      if (
+        !country ||
+        !prizes.includes(body.prize) ||
+        typeof body.ticket !== "string" ||
+        !/^[A-F0-9]{8}-[A-F0-9]{4}$/.test(body.ticket) ||
+        Object.keys(body).some(
+          (k) => !["action", "ticket", "country", "prize"].includes(k),
+        )
+      )
+        return fail();
+      if (!(await redis("GET", panelKey()))) return fail(503);
+      if (!(await redis("SET", "limit:" + hash, 1, "NX", "EX", 15)))
+        return fail(429);
+      if (!(await redis("SET", "ticket:" + body.ticket, 1, "NX", "EX", 86400)))
+        return fail(409);
+      const social = await socialSettings(redis);
+      const key = randomUUID();
+      const state = {
+        freePlay: true,
+        ticket: body.ticket,
+        country: country.id,
+        round: 0,
+        score: 0,
+        wordsOnly: !(social.page && social.post),
+      };
+      await redis("SET", "game:" + key, JSON.stringify(state), "EX", 7200);
+      await redis("SET", "review:" + key, "pending", "EX", 45);
+      await notify(
+        key,
+        [
+          "Word challenge · #" + body.ticket,
+          country.name + " · " + body.prize,
+          "Game only · No delivery",
+        ].join("\n"),
+      );
+      return reply({ key });
+    }
+    if (!giveaway) return fail(503);
     if (body.action === "spin") {
       if (!(await ready())) return fail(503);
       return reply(await draw(redis, hash));
@@ -262,7 +309,10 @@ async function notify(key, text) {
 // Conditional writes prevent duplicate submissions and double scoring across tabs.
 const replaceGame =
   "if redis.call('get',KEYS[1]) == ARGV[1] then redis.call('set',KEYS[1],ARGV[2],'EX',7200); return 1 end return 0";
-async function play({ game, round, action, tasks, answer, version, username }) {
+async function play(
+  { game, round, action, tasks, answer, version, username },
+  giveaway,
+) {
   const { env } = settings();
   if (
     typeof game !== "string" ||
@@ -275,12 +325,12 @@ async function play({ game, round, action, tasks, answer, version, username }) {
   const raw = await redis("GET", id);
   if (!raw) return fail(410);
   const state = JSON.parse(raw);
-  if (!state.token) return fail(410);
+  if (!state.freePlay && (!giveaway || !state.token)) return fail(410);
   const save = () =>
     redis("EVAL", replaceGame, 1, id, raw, JSON.stringify(state));
   const prompt = () => promptFor(redis, state.country, state.round, words);
   if (state.status === "declined" && action !== "status") return fail(403);
-  if (state.score === 0) {
+  if (state.score === 0 && !state.wordsOnly) {
     if (action === "submit") return fail(409);
     const social = await socialSettings(redis);
     const checklist = (status) => reply({ score: 0, round: 0, status, social });
@@ -332,8 +382,8 @@ async function play({ game, round, action, tasks, answer, version, username }) {
       }
       delete state.pending;
       delete state.pendingWord;
-      state.status = status;
-      if (state.score === 100) {
+      state.status = state.freePlay && status === "declined" ? "retry" : status;
+      if (!state.freePlay && state.score === 100) {
         if (!(await complete(redis, game, raw, state))) return fail(409);
         await telegram("sendMessage", {
           chat_id: env.TELEGRAM_ADMIN_ID,
@@ -349,7 +399,11 @@ async function play({ game, round, action, tasks, answer, version, username }) {
       } else if (!(await save())) return fail(409);
     }
   } else if (action === "submit") {
-    if (state.score < 10 || state.score >= 100 || round !== state.round)
+    if (
+      (!state.wordsOnly && state.score < 10) ||
+      state.score >= 100 ||
+      round !== state.round
+    )
       return fail(409);
     const word = await prompt();
     if (answer !== word)
@@ -380,7 +434,7 @@ async function play({ game, round, action, tasks, answer, version, username }) {
     status: state.status || "ready",
     ...(state.pending
       ? { word: state.pendingWord }
-      : state.score >= 10 &&
+      : (state.wordsOnly || state.score >= 10) &&
           state.score < 100 &&
           !state.pending &&
           state.status !== "declined"

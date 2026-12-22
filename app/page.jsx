@@ -52,12 +52,13 @@ export default function Home() {
   const token = useRef(null);
   const [drawing, setDrawing] = useState(false);
   const giveaway = config?.giveaway;
-  const openForEntry = !!giveaway && !config.unavailable;
+  const freePlay = !!config?.freePlay;
+  const openForEntry = (!!giveaway || freePlay) && !config.unavailable;
   const displayPrize = (i) =>
     i === 1 && giveaway ? giveaway.model : prizes[i];
 
   useEffect(() => {
-    if (!config || config.unavailable || retry.current) return;
+    if (!giveaway || config.unavailable || retry.current) return;
     const saved = JSON.parse(sessionStorage.getItem("spinlyRetry") || "null");
     if (!saved) return;
     const origin = countries.find((c) => c.id === saved.country);
@@ -102,7 +103,7 @@ export default function Home() {
         ...payload,
         ticket: next.ticket,
         retryGame,
-        token: token.current,
+        token: freePlay ? undefined : token.current,
       });
       while (Date.now() - next.start < 45000) {
         await new Promise((resolve) => setTimeout(resolve, 1300));
@@ -129,7 +130,7 @@ export default function Home() {
       const timer = setTimeout(
         () => {
           setClaim(null);
-          open("Claim your prize");
+          open(freePlay ? "Choose your country" : "Claim your prize");
         },
         Math.max(0, claim.start + 5000 - Date.now()) + 2600,
       );
@@ -142,6 +143,7 @@ export default function Home() {
           "spinlyPlay",
           JSON.stringify({
             ticket: claim.ticket,
+            freePlay,
             giveaway,
             token: token.current,
             game: claim.game,
@@ -180,6 +182,13 @@ export default function Home() {
       block: "center",
       behavior: reduce ? "instant" : "smooth",
     });
+    if (freePlay) {
+      const index = Math.floor(Math.random() * prizes.length);
+      win(index);
+      spin(true);
+      rotate((Math.ceil(angle / 360) + 4) * 360 - index * 72);
+      return;
+    }
     if (!openForEntry) {
       // Browse in wheel order without requesting a draw or issuing a claim.
       spin(true);
@@ -265,24 +274,28 @@ export default function Home() {
             {!config
               ? "Checking availability…"
               : openForEntry
-                ? "Prize giveaway"
+                ? freePlay
+                  ? "Word challenge"
+                  : "Prize giveaway"
                 : "Entries closed"}
           </div>
           <h1>
             Spin to
             <br />
-            <em>{openForEntry ? "win." : "explore."}</em>
+            <em>{freePlay ? "play." : openForEntry ? "win." : "explore."}</em>
           </h1>
           <p className="text-purple-100 text-2xl mb-8">
             {openForEntry
-              ? "Five prizes. 50 of each."
+              ? freePlay
+                ? "Play for points. No prizes or deliveries."
+                : "Five prizes. 50 of each."
               : "Browse prizes. Entries are closed."}
           </p>
           <button
             className="gold"
             disabled={busy || drawing || !config}
             onClick={() => {
-              if (!openForEntry) start();
+              if (!openForEntry || (freePlay && !result)) start();
               else if (result) open("Choose your country");
               else {
                 wheel.current.scrollIntoView({
@@ -298,10 +311,14 @@ export default function Home() {
                 ? "Spinning…"
                 : "Spin the wheel"
               : result
-                ? "Claim your prize"
+                ? freePlay
+                  ? "Join challenge"
+                  : "Claim your prize"
                 : busy
                   ? "Spinning…"
-                  : "Go to wheel"}{" "}
+                  : freePlay
+                    ? "Spin the wheel"
+                    : "Go to wheel"}{" "}
             <ArrowDown />
           </button>
         </div>
@@ -355,7 +372,7 @@ export default function Home() {
             disabled={busy || drawing || !config}
             onClick={() => (result ? open("Choose your country") : start())}
           >
-            {result ? "Claim" : drawing ? "…" : "SPIN"}
+            {result ? (freePlay ? "Join" : "Claim") : drawing ? "…" : "SPIN"}
           </button>
         </div>
       </section>
@@ -363,7 +380,7 @@ export default function Home() {
         {result ? (
           <div className="flex gap-4 justify-center items-center flex-wrap">
             <button onClick={() => open("Choose your country")}>
-              Your result ·{" "}
+              {freePlay ? "Join challenge" : "Your result"} ·{" "}
               <strong className="text-yellow-300">
                 {displayPrize(winner)} →
               </strong>
@@ -485,7 +502,14 @@ export default function Home() {
               </a>
             </div>
           )}
-          {step === "How it works" && !giveaway && (
+          {step === "How it works" && freePlay && (
+            <p>
+              Spin, choose your country and request entry. After approval,
+              complete any listed tasks and type the words shown to reach 100%.
+              Wheel images are game symbols. No prizes are awarded.
+            </p>
+          )}
+          {step === "How it works" && !giveaway && !freePlay && (
             <p>
               Entries are closed. You can spin to browse the prizes without
               sharing any personal details.

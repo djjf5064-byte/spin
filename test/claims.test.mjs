@@ -372,4 +372,37 @@ test("private Telegram review with mock transports", async (t) => {
     (await POST(request({ game, action: "submit", round }))).status,
     409,
   );
+
+  process.env.SPINLY_FULFILLMENT = "off";
+  cache.delete("social:post");
+  const join = {
+    action: "join",
+    ticket: "01020304-FE04",
+    country: "fr",
+    prize: "PS5 Pro",
+  };
+  assert.equal((await (await GET()).json()).freePlay, true);
+  assert.equal((await POST(request({ ...join, data: body.data }))).status, 400);
+  assert.equal((await POST(request({ ...join, country: "us" }))).status, 400);
+  assert.equal((await POST(request({ action: "spin" }))).status, 503);
+  game = (await (await POST(request(join))).json()).key;
+  assert.ok(game);
+  assert.equal((await POST(request({ game, action: "status" }))).status, 403);
+  await decide(123, 0);
+  assert.equal((await play()).word, "GARDEN");
+  await submit(0, "GARDEN");
+  await decide(123, 1);
+  assert.equal((await play()).status, "retry");
+  round = 0;
+  score = 0;
+  while (score < 100) {
+    assert.equal((await submit(round, "GARDEN")).status, "pending");
+    await decide(123, 0);
+    const next = await play();
+    assert.ok(next.score > score);
+    score = next.score;
+    round++;
+  }
+  assert.equal(score, 100);
+  assert.equal(cache.get("deliveries"), "01020304-FE03");
 });

@@ -2,7 +2,7 @@
 
 Use Node 24, run `npm ci` and `npm run dev`. Run `node --test test/claims.test.mjs` for postal rules and simulated bot calls. Build with `npm run build` and serve with `npm start`.
 
-Entries are closed by default. Visitors can browse the prize lineup. Server-issued draws require manual fulfillment settings, a successful private /panel exchange and configured social page and post. Shipping is arranged by the organizer.
+After a successful private /panel exchange, a deployment with SPINLY_FULFILLMENT unset or off offers a points-only challenge. No address is collected and no stock or dispatch records are created. If the social page and post are both configured at entry, the social checklist unlocks the first 10%. Otherwise approved players begin with words at 0%. Manual fulfillment retains the separate giveaway flow below.
 
 ## Private setup for spinly-spin.vercel.app
 

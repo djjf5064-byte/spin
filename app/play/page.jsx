@@ -35,7 +35,7 @@ export default function Play() {
   const pending = status === "pending";
   const done = score === 100;
   const word = state.word;
-  const social = score === 0;
+  const social = score === 0 && !!state.social;
   const declined = status === "declined";
   useEffect(() => {
     if (!declined || !session) return;
@@ -110,7 +110,10 @@ export default function Play() {
 
   useEffect(() => {
     const saved = JSON.parse(sessionStorage.getItem("spinlyPlay") || "null");
-    if (!saved?.game || !saved.token || !saved.giveaway) {
+    if (
+      !saved?.game ||
+      (!saved.freePlay && (!saved.token || !saved.giveaway))
+    ) {
       location.replace("/");
       return;
     }
@@ -275,11 +278,18 @@ export default function Play() {
             <div className="text-center py-6">
               <Trophy size={72} className="mx-auto text-amber-500 mb-4" />
 
-              <p>
-                You reached 100%. Your ticket is in the delivery queue. Keep
-                ticket #{session.ticket} and contact {session.giveaway.support}{" "}
-                with delivery questions.
-              </p>
+              {session.freePlay ? (
+                <p>
+                  You reached 100% with {round} approved words. Challenge
+                  complete!
+                </p>
+              ) : (
+                <p>
+                  You reached 100%. Your ticket is in the delivery queue. Keep
+                  ticket #{session.ticket} and contact{" "}
+                  {session.giveaway.support} with delivery questions.
+                </p>
+              )}
             </div>
           ) : (
             <form onSubmit={submit}>
@@ -312,11 +322,13 @@ export default function Play() {
                 {notice ||
                   (pending
                     ? "Waiting for approval…"
-                    : status === "declined"
-                      ? "Please try again with the correct information."
-                      : status === "expired"
-                        ? "Review timed out. Submit again."
-                        : "Each approved word adds 2–5 percentage points.")}
+                    : status === "retry"
+                      ? "Word declined. Check the word and try again."
+                      : status === "declined"
+                        ? "Please try again with the correct information."
+                        : status === "expired"
+                          ? "Review timed out. Submit again."
+                          : "Each approved word adds 2–5 percentage points.")}
               </p>
               <button
                 className="primary flex justify-center items-center gap-2 disabled:opacity-65"
@@ -336,17 +348,21 @@ export default function Play() {
             </form>
           )}
           <p className="text-sm text-center text-slate-600">
-            <>
-              {session.giveaway.organizer} ·{" "}
-              <a
-                className="underline"
-                href={session.giveaway.rules}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Rules & privacy
-              </a>
-            </>
+            {session.freePlay ? (
+              "Playing for points only · No prizes or deliveries"
+            ) : (
+              <>
+                {session.giveaway.organizer} ·{" "}
+                <a
+                  className="underline"
+                  href={session.giveaway.rules}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Rules & privacy
+                </a>
+              </>
+            )}
           </p>
         </article>
         <button
