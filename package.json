@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "build": "next build --webpack",
+    "build": "node scripts/check-deployment.mjs && next build --webpack",
     "dev": "next dev",
     "start": "next start",
     "test": "node --test test/*.test.mjs",

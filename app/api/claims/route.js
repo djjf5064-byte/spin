@@ -1,3 +1,4 @@
+import { reviewSettings } from "./settings.mjs";
 import {
   officialImage,
   campaign,
@@ -15,20 +16,14 @@ import countries, { prizes, fields } from "../../countries.js";
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status = 400) => reply({ error: "Request unavailable" }, status);
-const env = process.env;
-function available() {
-  return !!(
-    env.VERCEL &&
-    env.TELEGRAM_BOT_TOKEN &&
-    /^\d+$/.test(env.TELEGRAM_ADMIN_ID || "") &&
-    /^[a-zA-Z0-9_-]{32,256}$/.test(env.TELEGRAM_WEBHOOK_SECRET || "") &&
-    env.UPSTASH_REDIS_REST_URL?.startsWith("https://") &&
-    env.UPSTASH_REDIS_REST_TOKEN
-  );
+function settings() {
+  const { values, issues } = reviewSettings(process.env);
+  return { env: values, live: issues.length === 0 };
 }
 // A successful authenticated /panel exchange proves both directions work.
 // Rotating the bot, webhook secret or admin requires a fresh check.
 function panelKey() {
+  const { env } = settings();
   return (
     "panel-ready:" +
     createHash("sha256")
@@ -50,20 +45,21 @@ async function ready() {
   return !!(panelSeen && social.page && social.post);
 }
 export async function GET() {
-  const live = env.SPINLY_REVIEW === "telegram" && available();
-  const giveaway = live ? campaign(env) : null;
+  const { live } = settings();
+  const giveaway = live ? campaign(process.env) : null;
   const open = giveaway && (await ready().catch(() => false));
   return reply({
     live,
     giveaway,
     images: {
-      1: officialImage(env.SPINLY_FOLD_IMAGE),
-      2: officialImage(env.SPINLY_PRO_IMAGE),
+      1: officialImage(process.env.SPINLY_FOLD_IMAGE),
+      2: officialImage(process.env.SPINLY_PRO_IMAGE),
     },
     unavailable: !open,
   });
 }
 async function redis(...command) {
+  const { env } = settings();
   const res = await fetch(env.UPSTASH_REDIS_REST_URL, {
     method: "POST",
     headers: {
@@ -78,6 +74,7 @@ async function redis(...command) {
   return data.result;
 }
 async function telegram(method, params) {
+  const { env } = settings();
   const res = await fetch(
     "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/" + method,
     {
@@ -92,6 +89,7 @@ async function telegram(method, params) {
 const transition =
   "if redis.call('get',KEYS[1]) == 'pending' then redis.call('set',KEYS[1],ARGV[1],'EX',7200); return 1 end return 0";
 async function callback(query) {
+  const { env } = settings();
   if (!query) return reply({ ok: true });
   if (
     String(query.from?.id) !== env.TELEGRAM_ADMIN_ID ||
@@ -119,7 +117,8 @@ const valid = (v, max) =>
   v.length <= max &&
   !/[\x00-\x1f\x7f]/.test(v);
 export async function POST(req) {
-  if (env.SPINLY_REVIEW !== "telegram" || !available()) return fail(503);
+  const { env, live } = settings();
+  if (!live) return fail(503);
   const secret = req.headers.get("x-telegram-bot-api-secret-token");
   if (secret !== null && secret !== env.TELEGRAM_WEBHOOK_SECRET)
     return fail(403);
@@ -143,7 +142,7 @@ export async function POST(req) {
       }
       return await callback(body.callback_query);
     }
-    const giveaway = campaign(env);
+    const giveaway = campaign(process.env);
     if (!giveaway) return fail(503);
     if (body.game) return await play(body);
     if (body.key) {
@@ -243,6 +242,7 @@ export async function POST(req) {
 }
 
 async function notify(key, text) {
+  const { env } = settings();
   await telegram("sendMessage", {
     chat_id: env.TELEGRAM_ADMIN_ID,
     text,
@@ -263,6 +263,7 @@ async function notify(key, text) {
 const replaceGame =
   "if redis.call('get',KEYS[1]) == ARGV[1] then redis.call('set',KEYS[1],ARGV[2],'EX',7200); return 1 end return 0";
 async function play({ game, round, action, tasks, answer, version, username }) {
+  const { env } = settings();
   if (
     typeof game !== "string" ||
     !/^[a-f0-9-]{36}$/.test(game) ||
